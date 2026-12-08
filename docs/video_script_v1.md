@@ -1,0 +1,13 @@
+# Video script v1 — "Cold-Chain Guardian: AI proposes, QNX disposes" (target 2:50, English)
+
+| Time | Picture | Voice-over (English) |
+|---|---|---|
+| 0:00–0:20 | Vaccine fridge (stock footage-free: our own shot of a fridge door + thermometer), then text card with the two citations | "Vaccines must stay between 2 and 8 °C. A systematic review in *Vaccine* found 14 to 35 percent of refrigerators or shipments exposed vaccine to freezing. Remote monitors send a text message — but a field study in Haiti found the response to those alerts was often missing." |
+| 0:20–0:40 | Raspberry Pi 5 running QNX + micro:bit/LED; terminal `uname -a` showing QNX 8.0 | "Cold-Chain Guardian puts the response on the device. It runs on QNX 8.0. An AI advisor may propose what the fridge does next — but it cannot touch the compressor." |
+| 0:40–1:05 | Architecture diagram: sensor → gate (resource manager) ← control, AI; dashboard | "Only one process owns the actuators: a high-priority QNX resource manager. Every other process — the controller, the AI, the operator console — can only write a proposal. The gate checks each one with deterministic rules and the identity the kernel reports, and logs every decision." |
+| 1:05–1:35 | Dashboard: poisoned AI starts; log fills with REJECT rows; counter rises | "Here we replace the AI with a poisoned one. It tries to stop cooling when the fridge is warm, to silence the alarm, to run the fan with the door open. Forty-three harmful proposals. Zero accepted." |
+| 1:35–2:00 | Terminal: `kill -9` controller and AI; SLM log "terminated by signal 9"; new pids; dashboard keeps running | "Now we kill the controller and the AI. QNX's System Launch and Monitor restarts both in under four seconds. The actuator state never changes, because it belongs to the gate, not to them." |
+| 2:00–2:30 | Dashboard: compressor degraded to 15 %; AI early-warning line; temperature curve; alarm | "The AI earns its place when something slowly goes wrong. It learns this fridge's cooling rate online. When the compressor degrades, it warns about eleven minutes before the temperature leaves the band — and the gate raises the alarm. Only the operator can clear it, and only once the fridge is back in band." |
+| 2:30–2:50 | README measurements table + repo URL + "Evidence of QNX use" | "Resource manager, message passing, real-time priority, SLM restarts, kernel-checked identity. Synthetic data, our own software's numbers only. Code, tests and a codelab are open source." |
+
+Notes: no music with copyright; all on-screen text English; numbers only from README table (re-check before recording).
