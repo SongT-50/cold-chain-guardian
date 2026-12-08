@@ -1,0 +1,14 @@
+quantize=False persist=3 seeds=20
+  healthy         warned-in-time= 0 false-warn= 0 missed= 0 mean-lead=-
+  door 2 min      warned-in-time= 0 false-warn= 0 missed= 0 mean-lead=-
+  door 5 min      warned-in-time= 0 false-warn= 0 missed=20 mean-lead=-
+  compressor 50%  warned-in-time= 0 false-warn= 0 missed= 0 mean-lead=-
+  compressor 30%  warned-in-time= 0 false-warn= 0 missed= 0 mean-lead=-
+  compressor 15%  warned-in-time=20 false-warn= 0 missed= 0 mean-lead=11.2 min
+quantize=True persist=3 seeds=20
+  healthy         warned-in-time= 0 false-warn= 0 missed= 0 mean-lead=-
+  door 2 min      warned-in-time= 0 false-warn= 0 missed= 0 mean-lead=-
+  door 5 min      warned-in-time= 0 false-warn= 0 missed=20 mean-lead=-
+  compressor 50%  warned-in-time= 0 false-warn= 0 missed= 0 mean-lead=-
+  compressor 30%  warned-in-time= 0 false-warn= 1 missed= 0 mean-lead=-
+  compressor 15%  warned-in-time=20 false-warn= 0 missed= 0 mean-lead=14.3 min

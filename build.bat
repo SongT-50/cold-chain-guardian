@@ -5,7 +5,7 @@ if "%ARCH%"=="" set ARCH=x86_64
 call "%USERPROFILE%\qnx800\qnxsdp-env.bat" >nul
 set OUT=build\%ARCH%
 if not exist %OUT% mkdir %OUT%
-for %%P in (tools\hello gate\gate sensor\sensor_sim control\control tools\runas tools\cpuhog tools\probe) do (
+for %%P in (tools\hello gate\gate sensor\sensor_sim sensor\sensor_serial control\control tools\runas tools\cpuhog tools\probe) do (
   qcc -Vgcc_nto%ARCH% -Wall -O2 -o %OUT%\%%~nxP src\%%P.c || exit /b 1
 )
 echo BUILD_OK %ARCH%

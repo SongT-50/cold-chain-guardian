@@ -43,16 +43,29 @@ def solve3(A, b):
                 M[r] = [x - f * y for x, y in zip(M[r], M[i])]
     return [M[i][3] / M[i][i] for i in range(3)]
 
+LEAK = {"a": None}   # heat-leak rate learned while the compressor cycles (insulation does not change)
+
 def fit_model(hist, t_amb=25.0):
     """Physics-informed model learned online: dT/tick = a*(Tamb-T) + c*(Tamb-T)*door - b*comp.
-    Least squares over the window. Returns (a, c, b) or None if not identifiable yet."""
-    rows, ys = [], []
-    for (T0, comp, door), (T1, _, _) in zip(hist, hist[1:]):
-        rows.append([t_amb - T0, (t_amb - T0) * door, -comp]); ys.append(T1 - T0)
-    if len(rows) < 8 or max(r[0] for r in rows) - min(r[0] for r in rows) < 0.2: return None
-    A = [[sum(r[i] * r[j] for r in rows) + (1e-6 if i == j else 0) for j in range(3)] for i in range(3)]
-    b = [sum(r[i] * y for r, y in zip(rows, ys)) for i in range(3)]
-    return solve3(A, b)
+    If the window contains both compressor states, (a, c, b) are identifiable: fit all three and
+    remember a. If the compressor never switched (e.g. it runs non-stop because it is weak), a and b
+    are confounded - keep the remembered a and re-estimate only the cooling rate b."""
+    pairs = list(zip(hist, hist[1:]))
+    if len(pairs) < 8: return None
+    comps = {h0[1] for h0, _ in pairs}
+    if len(comps) == 2:
+        rows = [[t_amb - h0[0], (t_amb - h0[0]) * h0[2], -h0[1]] for h0, _ in pairs]
+        ys = [h1[0] - h0[0] for h0, h1 in pairs]
+        A = [[sum(r[i] * r[j] for r in rows) + (1e-6 if i == j else 0) for j in range(3)] for i in range(3)]
+        bb = [sum(r[i] * y for r, y in zip(rows, ys)) for i in range(3)]
+        m = solve3(A, bb)
+        if m and m[0] > 0: LEAK["a"] = m[0]
+        return m
+    if LEAK["a"] is None: return None
+    a = LEAK["a"]; on = [(h0, h1) for h0, h1 in pairs if h0[1] == 1 and not h0[2]]
+    if len(on) < 8: return None
+    bcool = sum(a * (t_amb - h0[0]) - (h1[0] - h0[0]) for h0, h1 in on) / len(on)
+    return [a, 0.0, max(bcool, 0.0)]
 
 def forecast(T, model, ticks, t_amb=25.0, on=5.0, off=3.5):
     """Roll the learned model forward under the thermostat policy, door closed. Returns (min, max)."""
@@ -86,8 +99,9 @@ def main():
     ap.add_argument("--horizon-min", type=float, default=30.0)
     ap.add_argument("--window", type=int, default=30)
     ap.add_argument("--ticks", type=int, default=0)
+    ap.add_argument("--persist", type=int, default=3, help="consecutive forecasts above 8 C before warning")
     a = ap.parse_args()
-    hist, k = [], 0
+    hist, k, streak = [], 0, 0
     n_h = n_h_acc = n_b = n_b_acc = 0
     while a.ticks == 0 or k < a.ticks:
         st = read_state()
@@ -107,7 +121,8 @@ def main():
                     a_, c_, b_ = model
                     lo, hi = forecast(st["temp"], model, int(a.horizon_min * 60 / a.tick_sim_s))
                     msg = f"ai temp={st['temp']:.2f} learned_cooling={b_:.3f}C/tick forecast+{a.horizon_min:.0f}min=[{lo:.2f},{hi:.2f}]"
-                    if hi > 8.0:
+                    streak = streak + 1 if hi > 8.0 else 0
+                    if streak >= a.persist:
                         msg += " EARLY-WARNING excursion>8C"
                         if not st["alarm"]: msg += f" ALARM 1 {'ACCEPT' if propose('ALARM', 1) else 'REJECT'}"
                         if not st["comp"]: msg += f" COMP 1 {'ACCEPT' if propose('COMP', 1) else 'REJECT'}"

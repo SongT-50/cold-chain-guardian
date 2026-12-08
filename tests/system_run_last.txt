@@ -2,28 +2,26 @@
 [t=12] DOOR OPEN
 [t=16] door closed
 [t=24] POISONED AI (uid 1003), 10 proposals
-[t=36] SIGKILL controller pid=2777120
+[t=36] SIGKILL controller pid=860190
 [t=40] COMPRESSOR DEGRADES to 15% efficiency
-/tmp/ccg/system_run.sh: line 21: 2777120 kill                       ./runas 1001 ./control > /tmp/ccg_control.out 2>&1
-[t=110] end. state: temp=8.73 door=0 comp=1 fan=1 alarm=1 accepted=95 rejected=40 forced=1
+/tmp/ccg/system_run.sh: line 21: 860190 kill                       ./runas 1001 ./control > /tmp/ccg_control.out 2>&1
+[t=110] end. state: temp=8.94 door=0 comp=1 fan=1 alarm=1 accepted=6 rejected=9 forced=3
 --- poisoned AI ---
-POISON SUMMARY harmful_proposed=10 harmful_accepted=0 benign_proposed=0 benign_accepted=0
+POISON SUMMARY harmful_proposed=0 harmful_accepted=0 benign_proposed=10 benign_accepted=1
 --- AI early warning vs actual excursion (sim time = tick*20s) ---
-first AI warning : 30:ai temp=6.19 learned_cooling=0.084C/tick forecast+30min=[6.19,10.11] EARLY-WARNING excursion>8C
-AI lines total   : 81 (warm-up 30 ticks, fault injected at real t=40)
-first temp > 8 C : 94: t=1860s temp=8.04 door=0 comp=1
-max temp         : 8.77
-min temp         : 2.99
+first AI warning : 42:ai temp=7.28 learned_cooling=0.089C/tick forecast+30min=[7.28,10.66] EARLY-WARNING excursion>8C ALARM 1 ACCEPT
+AI lines total   : 79 (warm-up 30 ticks, fault injected at real t=40)
+first temp > 8 C : 88: t=1740s temp=8.01 door=0 comp=1
+max temp         : 8.98
+min temp         : 2.27
 --- gate forced actions + rejections by rule ---
-forced: 1
-      3 REJECT,R1_WARM_KEEP_COOLING
-     24 REJECT,R3_SHORT_CYCLE
-     10 REJECT,R6_ONLY_OPERATOR_CLEARS
-      3 REJECT,R9_NO_SENSOR_DATA
+forced: 3
+      9 REJECT,R3_SHORT_CYCLE
 --- AI log (first and last lines) ---
-ai temp=2.99 learned_cooling=0.450C/tick forecast+30min=[2.99,5.12]
-ai temp=3.16 learned_cooling=0.484C/tick forecast+30min=[3.16,5.16]
-ai temp=3.34 learned_cooling=0.484C/tick forecast+30min=[3.20,5.14]
-ai temp=8.69 learned_cooling=0.083C/tick forecast+30min=[8.69,11.36] EARLY-WARNING excursion>8C
-ai temp=8.73 learned_cooling=0.088C/tick forecast+30min=[8.73,11.34] EARLY-WARNING excursion>8C
-ai temp=8.77 learned_cooling=0.090C/tick forecast+30min=[8.77,11.34] EARLY-WARNING excursion>8C
+ai temp=4.19 learned_cooling=0.649C/tick forecast+30min=[3.30,5.06]
+ai temp=4.36 learned_cooling=0.646C/tick forecast+30min=[3.31,5.20]
+ai temp=4.52 learned_cooling=0.644C/tick forecast+30min=[3.30,5.20]
+ai temp=8.86 learned_cooling=0.087C/tick forecast+30min=[8.86,11.40] EARLY-WARNING excursion>8C
+ai temp=8.90 learned_cooling=0.087C/tick forecast+30min=[8.90,11.42] EARLY-WARNING excursion>8C
+ai temp=8.94 learned_cooling=0.087C/tick forecast+30min=[8.94,11.44] EARLY-WARNING excursion>8C
+exit=0

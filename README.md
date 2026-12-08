@@ -52,7 +52,13 @@ Only counts from our own software are reported (QNX Everywhere license §4.6(i))
 | Gate decision round-trip seen by a client (2,000 proposals, 1 ms deadline) | **1998/2000** idle, **1998/2000** with 4 cores busy (VM on a laptop; jitter from the host) | same |
 | Compressor degraded to 15 % (synthetic) | AI warned **~11 simulated minutes** before the temperature crossed 8 °C; the fridge stayed in 2–8 °C before the fault | `tests/system_run.sh` |
 
-Known limits: data is synthetic; timings come from a virtual machine; one moderate-fault case produced a warning with no later excursion (false alarm).
+| AI early warning, offline evaluation (6 scenarios × 20 seeds, incl. whole-degree readings like the micro:bit) | **0 false warnings in 120 runs** (1/120 at whole-degree resolution); severe compressor fault **20/20 warned, 11–14 simulated min ahead**; a door left open is not predictable — the gate's own 60 s door alarm covers it | `tests/eval_forecaster.py` |
+
+Known limits: synthetic data until the micro:bit fridge probe is connected (then: a real household fridge, not a vaccine refrigerator); the actuators are LEDs/relay stand-ins, never mains-powered compressor wiring; timings above come from a virtual machine.
+
+### Separation of duties
+- **Acute events** (door left open, temperature out of band) → deterministic gate rules, no AI needed.
+- **Slow faults** (a degrading compressor) → the AI advisor learns this fridge's cooling rate and warns early; it can raise an alarm, never silence one.
 
 ## License
 MIT
