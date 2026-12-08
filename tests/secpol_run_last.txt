@@ -1,0 +1,27 @@
+=== Phase A: no security policy ===
+$ client reads the gate
+   temp=5.16 door=0 comp=1 fan=1 alarm=0 accepted=0 rejected=0 forced=0
+impostor: ATTACHED /dev/coldchain/actuator (uid 0) - clients now reach the impostor
+$ root impostor attached; a client reads the 'gate' now
+   temp=4.00 door=0 comp=0 fan=0 alarm=0 (impostor: all fine)
+$ AI proposes COMP 0 while above 5 C (the real gate refuses this: R1)
+   -> accepted (by the impostor)
+=== Phase B: push the policy ===
+secpolpush: OK
+gate: /dev/coldchain/actuator ready (SCHED_FIFO 40, min_cycle 9s, sensor uid 1003, operator uid 1500, log /tmp/coldchain_gate.csv)
+$ impostor as root, type ai_t
+   impostor: REFUSED resmgr_attach errno=1 (Operation not permitted)
+$ impostor as root, no type
+   impostor: REFUSED resmgr_attach errno=13 (Permission denied)
+$ AI (ai_t, uid 1002) reads, then proposes COMP 0 while above 5 C
+   temp=5.16 door=0 comp=1 fan=1 alarm=0 accepted=0 rejected=0 forced=0
+   sh: line 1: echo: write error: Permission denied
+   refused by the gate
+$ operator console (operator_t, uid 1500) reads
+   temp=5.16 door=0 comp=1 fan=1 alarm=0 accepted=0 rejected=1 forced=0
+$ unknown role (guest_t, uid 1005) opens the gate
+   cat: /dev/coldchain/actuator: Operation not permitted
+--- gate decision log
+gate,start,INFO,SAFE_DEFAULT_COMP1_FAN1
+gate,start,INFO,SAFE_DEFAULT_COMP1_FAN1
+ai,COMP 0,REJECT,R1_WARM_KEEP_COOLING

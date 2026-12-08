@@ -1,0 +1,28 @@
+# Cold-Chain Guardian security policy (QNX 8.0 secpol).
+# Goal: the gate is the only process that can own the actuator path, and only the
+# known roles can even open a connection to it. A compromised AI - even running as
+# root - cannot attach any path, so it cannot pose as the gate.
+type gate_t;        # the safety owner (resource manager)
+type sensor_t;      # temperature/door source
+type control_t;     # thermostat (proposes)
+type ai_t;          # forecaster / on-device LLM advisor (proposes)
+type operator_t;    # operator console (may clear alarms, still checked by the gate)
+type guest_t;       # any other typed process: no access to the gate
+
+# Only the gate may attach the actuator path.
+allow_attach gate_t /dev/coldchain/actuator;
+allow gate_t self:ability { pathspace priority public_channel };
+
+# Who may connect to the gate's channel.
+allow sensor_t   gate_t:channel connect;
+allow control_t  gate_t:channel connect;
+allow ai_t       gate_t:channel connect;
+allow operator_t gate_t:channel connect;
+# Launch: each role starts as root with its type, then drops to its own uid.
+# These abilities hold only while root (no 'nonroot'), so they are gone after the drop.
+allow sensor_t   self:ability { setuid setgid };
+allow control_t  self:ability { setuid setgid };
+allow ai_t       self:ability { setuid setgid };
+allow operator_t self:ability { setuid setgid };
+allow guest_t    self:ability { setuid setgid };
+# ai_t and guest_t may not attach any path; guest_t may not connect to the gate.
