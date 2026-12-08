@@ -21,7 +21,12 @@ AI models are getting good at deciding *what* a machine should do next. They are
 - The gate decides privileges from the **client identity the kernel reports**, not from anything the client writes.
 - If a client crashes, the actuator **keeps its last safe state**, because the state belongs to the gate.
 
-![architecture](img/gate.png)
+```
+  AI (uid 1000) ──PROPOSE──┐
+                           ▼
+  operator (uid 0) ──►  gate: /dev/demo/actuator  ──► actuator state
+                        (rules + kernel-reported uid)
+```
 
 ### What you'll learn
 - `dispatch_create()`, `iofunc_func_init()`, `resmgr_attach()` and the dispatch loop
@@ -226,7 +231,14 @@ struct sched_param sp = { .sched_priority = 40 };
 pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
 ```
 
-Run your heavy "AI" work at the default priority (10). The gate's replies stay prompt because it is higher in the scheduler, not because the AI is polite.
+There is a QNX subtlety. By default a server thread **inherits the priority of the client it is serving**: while the gate handles a message from the AI at priority 10, it runs at 10, not 40. That is usually what you want (no priority inversion), but for a safety owner it means a low-priority client sets the pace of the gate's work. Create the channel yourself with a fixed priority and hand it to the dispatch layer:
+
+```c
+int chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK);
+dispatch_t *dpp = dispatch_create_channel(chid, 0);   /* instead of dispatch_create() */
+```
+
+Now the gate handles every message at its own priority (40), whoever sent it. Run your heavy "AI" work at the default priority (10); the gate's replies stay prompt because it outranks the AI in the scheduler and keeps that rank while serving it.
 
 ## Next steps
 Duration: 2:00

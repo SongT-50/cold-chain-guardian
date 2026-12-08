@@ -1,90 +1,21 @@
-gate: /dev/coldchain/actuator ready (SCHED_FIFO 40, min_cycle 9s, sensor uid 0, operator uid 1500, log /tmp/coldchain_gate.csv)
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12292132) terminated unexpectedly
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12296228) terminated unexpectedly
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12300324) terminated unexpectedly
+gate: /dev/coldchain/actuator ready (SCHED_FIFO 40, min_cycle 9s, sensor uid 1003, operator uid 1500, log /tmp/coldchain_gate.csv)
+operator token: <redacted>  (also in /tmp/.ccg_operator_token_1500)
 --- processes started by SLM (name uid) ---
-12292128 tmp/ccg/gate                                                                              0 
-12292129 tmp/ccg/sensor_sim                                                                        0 
-12292130 tmp/ccg/control                                                                        1001 
-12292131 usr/bin/python3                                                                        1002 
-[kill] control pid=12292130 and ai pid=12292131 with SIGKILL; state before: temp=3.72 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
-slm: Component 'control' (pid 12292130) terminated by uncaught signal 9
-slm: Component 'ai' (pid 12292131) terminated by uncaught signal 9
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12386338) terminated unexpectedly
-[after 4s] control pid=12386339 (was 12292130), ai pid=12386340 (was 12292131)
-state after: temp=4.39 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
+11595807 tmp/ccg/gate                                                                              0 
+11595810 tmp/ccg/sensor_sim                                                                     1003 
+11595811 tmp/ccg/control                                                                        1001 
+11595812 usr/bin/python3                                                                        1002 
+11595813 usr/bin/python3                                                                        1500 
+[kill] control pid=11595811 and ai pid=11595812 with SIGKILL; state before: temp=3.31 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
+slm: Component 'control' (pid 11595811) terminated by uncaught signal 9
+slm: Component 'ai' (pid 11595812) terminated by uncaught signal 9
+[after 4s] control pid=11677731 (was 11595811), ai pid=11677732 (was 11595812)
+state after: temp=3.99 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
 RESULT control restarted by SLM: YES
 RESULT ai restarted by SLM: YES
+dashboard (uid 1500 under SLM): alive, state temp=3.99
 --- gate decision round-trip (our software only) ---
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12447778) terminated unexpectedly
-probe: n=2000 deadline=1000us met=1998/2000 median=62.6us p99=154.7us max=3111.5us
+probe: n=2000 deadline=1000us met=1999/2000 median=78.3us p99=263.8us max=2810.1us
 cpuhog: 4 threads prio 9 for 25s
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12464165) terminated unexpectedly
 (4 busy threads of simulated AI inference on all 4 cores, priority 9)
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12476453) terminated unexpectedly
-probe: n=2000 deadline=1000us met=1998/2000 median=62.3us p99=265.4us max=9155.1us
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12484642) terminated unexpectedly
-Traceback (most recent call last):
-  File "/tmp/ccg/server.py", line 88, in <module>
-    write_token()
-    ~~~~~~~~~~~^^
-  File "/tmp/ccg/server.py", line 52, in write_token
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-PermissionError: [Errno 13] Permission denied: '/data/home/root/.ccg_operator_token'
-slm: Component 'dashboard' (pid 12488738) terminated unexpectedly
+probe: n=2000 deadline=1000us met=1997/2000 median=47.2us p99=161.7us max=9291.7us

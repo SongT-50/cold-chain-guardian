@@ -1,12 +1,12 @@
 <!-- Cold-Chain Guardian process set for QNX SLM (System Launch and Monitor).
      SLM starts the gate first, waits for /dev/coldchain/actuator, then the sensor,
-     controller and AI advisor - each under its own uid - and restarts any of them
+     controller, AI advisor and dashboard - each client under its own uid (the gate stays root only to attach its path) - and restarts any of them
      that terminates abnormally. The gate owns the actuators, so a dying client
      never changes their state. -->
 <SLM:system>
     <SLM:component name="gate">
         <SLM:command>/tmp/ccg/gate</SLM:command>
-        <SLM:args>-c 9 -s 0 -o 1500</SLM:args>
+        <SLM:args>-c 9 -s 1003 -o 1500</SLM:args>
         <SLM:waitfor wait="pathname">/dev/coldchain/actuator</SLM:waitfor>
         <SLM:repair>restart</SLM:repair>
     </SLM:component>
@@ -14,6 +14,7 @@
         <SLM:depend>gate</SLM:depend>
         <SLM:command>/tmp/ccg/sensor_sim</SLM:command>
         <SLM:args>-t 4.5 -x 20</SLM:args>
+        <SLM:user>1003:1003</SLM:user>
         <SLM:stdout>/tmp/ccg_sensor.out</SLM:stdout>
         <SLM:repair>restart</SLM:repair>
     </SLM:component>

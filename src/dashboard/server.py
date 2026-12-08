@@ -48,8 +48,13 @@ PAGE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html
 TOKEN = secrets.token_hex(8)
 
 def write_token():
-    p = os.path.expanduser("~/.ccg_operator_token")
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # Under SLM the process gets the operator uid but may keep root's HOME: fall back to a per-uid file.
+    p = os.environ.get("CCG_TOKEN_FILE") or os.path.expanduser("~/.ccg_operator_token")
+    try:
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    except OSError:
+        p = f"/tmp/.ccg_operator_token_{os.getuid()}"
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f: f.write(TOKEN + "\n")
     print(f"operator token: {TOKEN}  (also in {p})", flush=True)
 

@@ -13,15 +13,17 @@ sleep 6
 echo "--- processes started by SLM (name uid) ---"
 pidin -f anU 2>/dev/null | grep -E "gate|sensor_sim|control|python" || pidin -f an | grep -E "gate|sensor_sim|control|python"
 pid_of() { pidin -f an | awk -v n="$1" '$2 ~ n {print $1; exit}'; }
-C1=$(pid_of 'control$'); A1=$(pid_of 'python'); S0="$(cat /dev/coldchain/actuator)"
+ai_pid() { pidin ar | awk '/[p]redictor.py/ {print $1; exit}'; }
+C1=$(pid_of 'control$'); A1=$(ai_pid); S0="$(cat /dev/coldchain/actuator)"
 echo "[kill] control pid=$C1 and ai pid=$A1 with SIGKILL; state before: $S0"
 kill -9 $C1 $A1
 sleep 4
-C2=$(pid_of 'control$'); A2=$(pid_of 'python')
+C2=$(pid_of 'control$'); A2=$(ai_pid)
 echo "[after 4s] control pid=$C2 (was $C1), ai pid=$A2 (was $A1)"
 echo "state after: $(cat /dev/coldchain/actuator)"
 [ -n "$C2" ] && [ "$C2" != "$C1" ] && echo "RESULT control restarted by SLM: YES" || echo "RESULT control restarted by SLM: NO"
 [ -n "$A2" ] && [ "$A2" != "$A1" ] && echo "RESULT ai restarted by SLM: YES" || echo "RESULT ai restarted by SLM: NO"
+echo "dashboard (uid 1500 under SLM): $(python3 -c 'import urllib.request,json;print("alive, state temp=%s" % json.loads(urllib.request.urlopen("http://127.0.0.1:8080/api/state",timeout=3).read())["state"]["temp"])' 2>&1 | tail -1)"
 echo "--- gate decision round-trip (our software only) ---"
 ./probe 2000 1000 30 3000
 ./cpuhog 4 9 25 & sleep 1
