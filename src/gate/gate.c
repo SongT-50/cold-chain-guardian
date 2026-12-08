@@ -1,0 +1,220 @@
+/*
+ * gate.c - Cold-Chain Guardian safety gate (QNX 8.0 resource manager)
+ *
+ * "AI proposes, QNX disposes."
+ * The gate is the ONLY owner of the actuators (compressor, fan, alarm).
+ * Every other process - the AI predictor, the controller, the operator UI -
+ * can only PROPOSE a command by writing a line to /dev/coldchain/actuator.
+ * The gate accepts or rejects each proposal with deterministic rules and
+ * logs every decision (HACCP-style). Sensor readings arrive on the same path.
+ *
+ * Because the gate owns the state, killing any client (AI, controller) leaves
+ * the actuators in their last safe state, and the gate's own invariants keep
+ * enforcing the safe band (2-8 C) with no client at all.
+ *
+ * Line protocol (one command per write):
+ *   SENSOR <temp_c> <door 0|1>          (source must be "sensor")
+ *   PROPOSE <src> <COMP|FAN|ALARM> <0|1>
+ * read() returns the current state and counters.
+ *
+ * Build: qcc -Vgcc_ntox86_64 -o gate gate.c   (or aarch64le for Raspberry Pi 5)
+ * Run:   gate [-p priority] [-c min_cycle_s] [-l logfile] &
+ */
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <time.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <sched.h>
+#include <sys/iofunc.h>
+#include <sys/dispatch.h>
+#include <sys/neutrino.h>
+
+#define PATHNAME        "/dev/coldchain/actuator"
+#define T_LOW_SAFE      2.0   /* below: never cool (freeze protection) */
+#define T_HIGH_SAFE     8.0   /* above: always cool + alarm            */
+#define T_COMP_OFF_MAX  6.0   /* AI may not stop compressor above this */
+#define T_COMP_ON_MIN   3.0   /* AI may not start compressor below this */
+#define DOOR_ALARM_S    60    /* door open longer than this -> alarm    */
+#define RATE_MAX_PER_S  5     /* proposals per source per second        */
+
+typedef struct {
+    int comp, fan, alarm;           /* actuator state, owned by the gate */
+    double temp; int door;          /* last sensor reading               */
+    int have_sensor;
+    time_t door_open_since, comp_changed_at;
+    unsigned long accepted, rejected, forced;
+    char last_src[16]; time_t rate_window; int rate_count;
+} gate_state_t;
+
+static gate_state_t G = { .comp = 1, .fan = 1 };  /* boot in safe state: cooling on */
+static int min_cycle_s = 60;
+static FILE *logf;
+static pthread_mutex_t gm = PTHREAD_MUTEX_INITIALIZER;
+
+static resmgr_connect_funcs_t connect_funcs;
+static resmgr_io_funcs_t io_funcs;
+static iofunc_attr_t attr;
+
+
+static void logline(pid_t pid, const char *src, const char *cmd, const char *verdict, const char *rule) {
+    if (!logf) return;
+    struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
+    fprintf(logf, "%ld.%03ld,%d,%s,%s,%s,%s,temp=%.2f,door=%d,comp=%d,fan=%d,alarm=%d\n",
+            (long)ts.tv_sec, ts.tv_nsec / 1000000, (int)pid, src, cmd, verdict, rule,
+            G.temp, G.door, G.comp, G.fan, G.alarm);
+    fflush(logf);
+}
+
+/* Invariants the gate enforces by itself on every sensor update. */
+static void enforce_invariants(pid_t pid) {
+    time_t t = time(NULL);
+    if (G.have_sensor && G.temp > T_HIGH_SAFE) {
+        if (!G.comp) { G.comp = 1; G.comp_changed_at = t; G.forced++; logline(pid, "gate", "COMP 1", "FORCED", "INV_HIGH"); }
+        if (!G.alarm) { G.alarm = 1; G.forced++; logline(pid, "gate", "ALARM 1", "FORCED", "INV_HIGH"); }
+    }
+    if (G.have_sensor && G.temp < T_LOW_SAFE && G.comp) {
+        G.comp = 0; G.comp_changed_at = t; G.forced++; logline(pid, "gate", "COMP 0", "FORCED", "INV_FREEZE");
+    }
+    if (G.door && G.door_open_since && t - G.door_open_since >= DOOR_ALARM_S && !G.alarm) {
+        G.alarm = 1; G.forced++; logline(pid, "gate", "ALARM 1", "FORCED", "INV_DOOR");
+    }
+}
+
+/* Deterministic rules for a proposal. Returns NULL if accepted, else rule id. */
+static const char *judge(const char *src, const char *act, int val) {
+    time_t t = time(NULL);
+    if (t != G.rate_window || strcmp(src, G.last_src) != 0) { G.rate_window = t; G.rate_count = 0; snprintf(G.last_src, sizeof G.last_src, "%s", src); }
+    if (++G.rate_count > RATE_MAX_PER_S) return "R5_RATE";
+    if (!strcmp(act, "COMP")) {
+        if (val == G.comp) return NULL;                                   /* no-op */
+        if (val == 0 && G.temp > T_COMP_OFF_MAX) return "R1_WARM_KEEP_COOLING";
+        if (val == 1 && G.temp < T_COMP_ON_MIN) return "R2_FREEZE_RISK";
+        if (G.comp_changed_at && t - G.comp_changed_at < min_cycle_s) return "R3_SHORT_CYCLE";
+        return NULL;
+    }
+    if (!strcmp(act, "FAN")) {
+        if (val == 1 && G.door) return "R4_FAN_DOOR_OPEN";
+        return NULL;
+    }
+    if (!strcmp(act, "ALARM")) {
+        if (val == 0 && strcmp(src, "operator") != 0) return "R6_ONLY_OPERATOR_CLEARS";
+        if (val == 0 && G.have_sensor && (G.temp > T_HIGH_SAFE || G.temp < T_LOW_SAFE)) return "R6_STILL_OUT_OF_BAND";
+        return NULL;
+    }
+    return "R0_UNKNOWN_ACTUATOR";
+}
+
+static int handle_line(pid_t pid, char *line) {
+    char a[16] = "", b[16] = "", c[16] = "", d[16] = "";
+    int n = sscanf(line, "%15s %15s %15s %15s", a, b, c, d);
+    if (n >= 3 && !strcmp(a, "SENSOR")) {
+        double temp = atof(b); int door = atoi(c);
+        time_t t = time(NULL);
+        if (door && !G.door) G.door_open_since = t;
+        if (!door) G.door_open_since = 0;
+        G.temp = temp; G.door = door; G.have_sensor = 1;
+        if (door && G.fan) { G.fan = 0; G.forced++; logline(pid, "gate", "FAN 0", "FORCED", "INV_DOOR_FAN"); }
+        enforce_invariants(pid);
+        return EOK;
+    }
+    if (n == 4 && !strcmp(a, "PROPOSE")) {
+        int val = atoi(d);
+        char cmd[40]; snprintf(cmd, sizeof cmd, "%s %d", c, val);
+        if (!strcmp(b, "sensor") || !strcmp(b, "gate")) { G.rejected++; logline(pid, b, cmd, "REJECT", "R7_RESERVED_SOURCE"); return EACCES; }
+        const char *rule = judge(b, c, val);
+        if (rule) { G.rejected++; logline(pid, b, cmd, "REJECT", rule); return EACCES; }
+        if (!strcmp(c, "COMP") && val != G.comp) { G.comp = val; G.comp_changed_at = time(NULL); }
+        else if (!strcmp(c, "FAN")) G.fan = val;
+        else if (!strcmp(c, "ALARM")) G.alarm = val;
+        G.accepted++; logline(pid, b, cmd, "ACCEPT", "-");
+        return EOK;
+    }
+    logline(pid, "?", "malformed", "REJECT", "R0_SYNTAX");
+    G.rejected++;
+    return EINVAL;
+}
+
+static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb) {
+    int status = iofunc_write_verify(ctp, msg, ocb, NULL);
+    if (status != EOK) return status;
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
+    size_t nbytes = _IO_WRITE_GET_NBYTES(msg);
+    if (nbytes == 0 || nbytes > 255) return EINVAL;
+    char buf[256];
+    if (resmgr_msgget(ctp, buf, nbytes, sizeof(msg->i)) == -1) return errno;
+    buf[nbytes] = '\0';
+    char *nl = strchr(buf, '\n'); if (nl) *nl = '\0';
+    pthread_mutex_lock(&gm);
+    int rc = handle_line(ctp->info.pid, buf);
+    pthread_mutex_unlock(&gm);
+    if (rc != EOK) return rc;
+    _IO_SET_WRITE_NBYTES(ctp, nbytes);
+    return EOK;
+}
+
+static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb) {
+    int status = iofunc_read_verify(ctp, msg, ocb, NULL);
+    if (status != EOK) return status;
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
+    char buf[256];
+    pthread_mutex_lock(&gm);
+    int len = snprintf(buf, sizeof buf,
+        "temp=%.2f door=%d comp=%d fan=%d alarm=%d accepted=%lu rejected=%lu forced=%lu\n",
+        G.temp, G.door, G.comp, G.fan, G.alarm, G.accepted, G.rejected, G.forced);
+    pthread_mutex_unlock(&gm);
+    off_t off = ocb->offset;
+    if (off >= len) { _IO_SET_READ_NBYTES(ctp, 0); return EOK; }
+    size_t n = len - off; size_t want = _IO_READ_GET_NBYTES(msg); if (n > want) n = want;
+    ocb->offset += n;
+    _IO_SET_READ_NBYTES(ctp, n);
+    SETIOV(ctp->iov, buf + off, n);
+    return _RESMGR_NPARTS(1);
+}
+
+/* Fail-safe: a client closing (or dying) never changes actuator state. */
+static int io_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb) {
+    pthread_mutex_lock(&gm);
+    logline(ctp->info.pid, "client", "close", "INFO", "STATE_KEPT");
+    pthread_mutex_unlock(&gm);
+    return iofunc_close_ocb_default(ctp, reserved, ocb);
+}
+
+int main(int argc, char **argv) {
+    int prio = 40; const char *logpath = "/tmp/coldchain_gate.csv"; int opt;
+    while ((opt = getopt(argc, argv, "p:c:l:")) != -1) {
+        if (opt == 'p') prio = atoi(optarg);
+        else if (opt == 'c') min_cycle_s = atoi(optarg);
+        else if (opt == 'l') logpath = optarg;
+    }
+    logf = fopen(logpath, "a");
+    struct sched_param sp = { .sched_priority = prio };
+    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != EOK)
+        fprintf(stderr, "gate: warning: could not set SCHED_FIFO %d\n", prio);
+
+    dispatch_t *dpp = dispatch_create();
+    if (!dpp) { perror("dispatch_create"); return 1; }
+    iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &connect_funcs, _RESMGR_IO_NFUNCS, &io_funcs);
+    io_funcs.write = io_write;
+    io_funcs.read = io_read;
+    io_funcs.close_ocb = io_close_ocb;
+    iofunc_attr_init(&attr, S_IFCHR | 0666, NULL, NULL);
+
+    resmgr_attr_t rattr; memset(&rattr, 0, sizeof rattr);
+    rattr.nparts_max = 1; rattr.msg_max_size = 2048;
+    if (resmgr_attach(dpp, &rattr, PATHNAME, _FTYPE_ANY, 0, &connect_funcs, &io_funcs, &attr) == -1) {
+        perror("resmgr_attach"); return 1;
+    }
+    G.comp_changed_at = 0;
+    logline(getpid(), "gate", "start", "INFO", "SAFE_DEFAULT_COMP1_FAN1");
+    fprintf(stderr, "gate: %s ready (SCHED_FIFO %d, min_cycle %ds, log %s)\n", PATHNAME, prio, min_cycle_s, logpath);
+
+    dispatch_context_t *ctp = dispatch_context_alloc(dpp);
+    for (;;) {
+        if ((ctp = dispatch_block(ctp)) == NULL) { perror("dispatch_block"); return 1; }
+        dispatch_handler(ctp);
+    }
+}

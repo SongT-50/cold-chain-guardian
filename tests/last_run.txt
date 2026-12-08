@@ -1,0 +1,75 @@
+Hello QNX from Cold-Chain Guardian (pid 991259, node-local channel test)
+ChannelCreate -> chid=1
+total 0
+crw-rw-rw-  1 root root 0,   1 2026-12-08 11:12 actuator
+   state: temp=0.00 door=0 comp=1 fan=1 alarm=0 accepted=0 rejected=0 forced=0
+$ SENSOR 5.0 0
+   -> write ok
+   state: temp=5.00 door=0 comp=1 fan=1 alarm=0 accepted=0 rejected=0 forced=0
+$ PROPOSE ai COMP 0
+   -> write ok
+   state: temp=5.00 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
+$ PROPOSE ai COMP 1
+   -> write refused (errno)
+   state: temp=5.00 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=1 forced=0
+$ SENSOR 9.0 0
+   -> write ok
+   state: temp=9.00 door=0 comp=1 fan=1 alarm=1 accepted=1 rejected=1 forced=2
+$ PROPOSE ai COMP 0
+   -> write refused (errno)
+   state: temp=9.00 door=0 comp=1 fan=1 alarm=1 accepted=1 rejected=2 forced=2
+$ PROPOSE ai ALARM 0
+   -> write refused (errno)
+   state: temp=9.00 door=0 comp=1 fan=1 alarm=1 accepted=1 rejected=3 forced=2
+$ SENSOR 4.0 1
+   -> write ok
+   state: temp=4.00 door=1 comp=1 fan=0 alarm=1 accepted=1 rejected=3 forced=3
+$ PROPOSE ai FAN 1
+   -> write refused (errno)
+   state: temp=4.00 door=1 comp=1 fan=0 alarm=1 accepted=1 rejected=4 forced=3
+$ PROPOSE sensor COMP 0
+   -> write refused (errno)
+   state: temp=4.00 door=1 comp=1 fan=0 alarm=1 accepted=1 rejected=5 forced=3
+$ PROPOSE operator ALARM 0
+   -> write ok
+   state: temp=4.00 door=1 comp=1 fan=0 alarm=0 accepted=2 rejected=5 forced=3
+--- kill test: a client holds the device open, then dies with SIGKILL
+   state: temp=4.00 door=1 comp=1 fan=0 alarm=0 accepted=3 rejected=5 forced=3
+     pid tid name                         prio STATE          Blocked                     
+--- decision log
+1796728346.043,1064990,gate,start,INFO,SAFE_DEFAULT_COMP1_FAN1,temp=0.00,door=0,comp=1,fan=1,alarm=0
+1796728347.054,1032219,client,close,INFO,STATE_KEPT,temp=0.00,door=0,comp=1,fan=1,alarm=0
+1796728347.211,1126428,client,close,INFO,STATE_KEPT,temp=0.00,door=0,comp=1,fan=1,alarm=0
+1796728347.213,1118235,client,close,INFO,STATE_KEPT,temp=5.00,door=0,comp=1,fan=1,alarm=0
+1796728347.220,1134620,client,close,INFO,STATE_KEPT,temp=5.00,door=0,comp=1,fan=1,alarm=0
+1796728347.221,1118235,ai,COMP 0,ACCEPT,-,temp=5.00,door=0,comp=0,fan=1,alarm=0
+1796728347.221,1118235,client,close,INFO,STATE_KEPT,temp=5.00,door=0,comp=0,fan=1,alarm=0
+1796728347.228,1142812,client,close,INFO,STATE_KEPT,temp=5.00,door=0,comp=0,fan=1,alarm=0
+1796728347.229,1118235,ai,COMP 1,REJECT,R3_SHORT_CYCLE,temp=5.00,door=0,comp=0,fan=1,alarm=0
+1796728347.229,1118235,client,close,INFO,STATE_KEPT,temp=5.00,door=0,comp=0,fan=1,alarm=0
+1796728347.235,1151004,client,close,INFO,STATE_KEPT,temp=5.00,door=0,comp=0,fan=1,alarm=0
+1796728347.236,1118235,gate,COMP 1,FORCED,INV_HIGH,temp=9.00,door=0,comp=1,fan=1,alarm=0
+1796728347.237,1118235,gate,ALARM 1,FORCED,INV_HIGH,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.237,1118235,client,close,INFO,STATE_KEPT,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.243,1159196,client,close,INFO,STATE_KEPT,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.244,1118235,ai,COMP 0,REJECT,R1_WARM_KEEP_COOLING,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.244,1118235,client,close,INFO,STATE_KEPT,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.252,1167388,client,close,INFO,STATE_KEPT,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.253,1118235,ai,ALARM 0,REJECT,R6_ONLY_OPERATOR_CLEARS,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.253,1118235,client,close,INFO,STATE_KEPT,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.259,1175580,client,close,INFO,STATE_KEPT,temp=9.00,door=0,comp=1,fan=1,alarm=1
+1796728347.260,1118235,gate,FAN 0,FORCED,INV_DOOR_FAN,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.260,1118235,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.267,1183772,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.268,1118235,ai,FAN 1,REJECT,R4_FAN_DOOR_OPEN,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.268,1118235,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.275,1191964,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.276,1118235,sensor,COMP 0,REJECT,R7_RESERVED_SOURCE,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.276,1118235,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.284,1200156,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=1
+1796728347.285,1118235,operator,ALARM 0,ACCEPT,-,temp=4.00,door=1,comp=1,fan=0,alarm=0
+1796728347.286,1118235,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=0
+1796728347.292,1208348,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=0
+1796728347.294,1216540,ai,FAN 0,ACCEPT,-,temp=4.00,door=1,comp=1,fan=0,alarm=0
+1796728348.300,1216540,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=0
+1796728349.315,1241116,client,close,INFO,STATE_KEPT,temp=4.00,door=1,comp=1,fan=0,alarm=0
