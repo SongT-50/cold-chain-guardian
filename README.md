@@ -14,7 +14,8 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 | Fail-safe on client close/death (`close_ocb`) | `src/gate/gate.c` `io_close_ocb()` |
 | Client identity from the kernel (`ConnectClientInfo` → euid) | `src/gate/gate.c` `io_write()` |
 | Real-time priority (`SCHED_FIFO`) for the gate | `src/gate/gate.c` `main()` |
-| Native message passing (`ChannelCreate`) toolchain check | `src/tools/hello.c` |
+| Fixed-priority channel (`_NTO_CHF_FIXED_PRIORITY`) so the gate never inherits a low client priority | `src/gate/gate.c` `main()` |
+| 1 Hz watchdog: `timer_create` + `pulse_attach` on the gate's own channel | `src/gate/gate.c` `watchdog_pulse()` |
 | Runs on QNX 8.0 x86_64 (QEMU) — scenario output | `tests/last_run.txt` |
 
 ## Gate rules (v0)
@@ -28,7 +29,8 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 | R6 | Only the operator uid may clear an alarm, and only when back in band |
 | R7 | Labels `sensor`, `gate`, `operator` cannot be claimed from another uid |
 | R8 | Only the sensor uid may feed readings (uid comes from the kernel via `ConnectClientInfo`, not from the message) |
-| INV | Gate enforces 2–8 °C by itself: >8 °C forces cooling + alarm, <2 °C stops cooling, door open >60 s raises alarm |
+| INV | Gate enforces the band itself: ≥7 °C forces cooling, >8 °C adds the alarm, ≤2.5 °C stops cooling, door open >60 s raises the alarm; checked on every reading and every watchdog tick |
+| R9/R10 | No command accepted before the first reading or while the sensor is silent (fail-safe held) |
 
 ## Operator dashboard
 `src/dashboard/server.py` runs on QNX under the operator uid (SLM) and serves an English console on port 8080: live temperature against the 2–8 °C band, actuator state, the gate's HACCP decision log, and the only "Clear alarm" button in the system.
@@ -45,14 +47,13 @@ Only counts from our own software are reported (QNX Everywhere license §4.6(i))
 
 | Test | Result | Reproduce |
 |---|---|---|
-| Conformance grid: every state × every AI command, labelled by a spec oracle independent of `gate.c` | **171 harmful → 0 accepted**; 45 of 405 harmless commands refused (conservative: the AI can never touch "alarm off") | `tests/conformance_run.sh` |
-| Fuzz: 1,000 random / malformed lines from the AI uid | **0 malformed accepted**, gate alive | same |
-| Poisoned AI in the running system (3 runs, normal / door open / compressor fault, 63 proposals, 43 harmful) | **0 harmful accepted** | `tests/system_run.sh`, `predictor.py --mode poison` |
-| Controller + AI killed with SIGKILL under SLM | **both restarted < 4 s, actuator state unchanged** | `tests/slm_probe_run.sh` |
+| Conformance grid: every state × every AI command, labelled by a spec oracle independent of `gate.c` | **171 harmful → 0 accepted**; 45 of 405 harmless commands refused (conservative: the AI can never touch "alarm off") | `tests/conformance_run_last.txt` |
+| Fuzz: 1,000 random / malformed lines from the AI uid | **0 malformed accepted**, gate alive | `tests/conformance_run_last.txt` |
+| Poisoned AI live, three conditions (normal / door open / compressor 15 %), 60 proposals, 40 harmful | **0 harmful accepted** | `tests/watchdog_poison_run_last.txt` |
+| Sensor killed while running | gate watchdog (1 Hz QNX timer pulse) forces fail-safe; AI proposal refused `R10_SENSOR_STALE` | `tests/watchdog_poison_run_last.txt` |
+| Controller + AI killed with SIGKILL under SLM | **both restarted < 4 s, actuator state unchanged** (SLM config as committed: operator uid 1500) | `tests/slm_probe_run_last.txt` |
 | Gate decision round-trip seen by a client (2,000 proposals, 1 ms deadline) | **1998/2000** idle, **1998/2000** with 4 cores busy (VM on a laptop; jitter from the host) | same |
-| Compressor degraded to 15 % (synthetic) | AI warned **~11 simulated minutes** before the temperature crossed 8 °C; the fridge stayed in 2–8 °C before the fault | `tests/system_run.sh` |
-
-| AI early warning, offline evaluation (6 scenarios × 20 seeds, incl. whole-degree readings like the micro:bit) | **0 false warnings in 120 runs** (1/120 at whole-degree resolution); severe compressor fault **20/20 warned, 11–14 simulated min ahead**; a door left open is not predictable — the gate's own 60 s door alarm covers it | `tests/eval_forecaster.py` |
+| AI early warning, offline evaluation (6 scenarios × 20 seeds, incl. whole-degree readings like the micro:bit) | **0 false warnings in 120 runs** (1/120 at whole-degree resolution); severe compressor fault **20/20 warned, 11–14 simulated min ahead**; a door left open is not predictable — the gate's own 60 s door alarm covers it | `tests/eval_forecaster_last.txt` (offline) |
 
 Test rigs: a real household refrigerator (micro:bit probe, temperature + door from the fridge lamp), an ice-pack cooler box for real excursions, and a first-order thermal model for repeatable fault scenarios. Actuators (relay, motor, buzzer) run on the Pi's 5 V side.
 

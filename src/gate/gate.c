@@ -9,8 +9,9 @@
  * logs every decision (HACCP-style). Sensor readings arrive on the same path.
  *
  * Because the gate owns the state, killing any client (AI, controller) leaves
- * the actuators in their last safe state, and the gate's own invariants keep
- * enforcing the safe band (2-8 C) with no client at all.
+ * the actuators in their last safe state. A 1 Hz QNX timer pulse runs the
+ * gate's own watchdog: if the sensor goes silent for SENSOR_STALE_S the gate
+ * forces the fail-safe state (cooling on, fan off, alarm on) by itself.
  *
  * Line protocol (one command per write):
  *   SENSOR <temp_c> <door 0|1>          (only the sensor uid, -s)
@@ -47,11 +48,14 @@
 #define T_COLD_FORCE    2.5   /* compressor on at/below this -> gate forces it off (margin before 2) */
 #define DOOR_ALARM_S    60    /* door open longer than this -> alarm    */
 #define RATE_MAX_PER_S  5     /* proposals per source per second        */
+#define SENSOR_STALE_S  5     /* no reading for this long -> fail-safe   */
+#define WD_PULSE_CODE   (_PULSE_CODE_MINAVAIL + 1)
 
 typedef struct {
     int comp, fan, alarm;           /* actuator state, owned by the gate */
     double temp; int door;          /* last sensor reading               */
-    int have_sensor;
+    int have_sensor, stale;
+    time_t last_sensor;
     time_t door_open_since, comp_changed_at;
     unsigned long accepted, rejected, forced;
 } gate_state_t;
@@ -99,6 +103,24 @@ static void enforce_invariants(pid_t pid) {
     }
 }
 
+/* Watchdog: runs on a QNX timer pulse every second, independent of any client.
+ * - sensor silent for SENSOR_STALE_S -> fail-safe: cooling ON, fan OFF, alarm ON
+ * - door-open alarm and band invariants keep being enforced even if no message arrives */
+static int watchdog_pulse(message_context_t *ctp, int code, unsigned flags, void *handle) {
+    (void)code; (void)flags; (void)handle;
+    pthread_mutex_lock(&gm);
+    time_t t = time(NULL);
+    if (G.have_sensor && !G.stale && t - G.last_sensor >= SENSOR_STALE_S) {
+        G.stale = 1;
+        if (!G.comp) { G.comp = 1; G.comp_changed_at = t; G.forced++; logline(ctp->rcvid, "gate", "COMP 1", "FORCED", "WD_SENSOR_STALE"); }
+        if (G.fan)   { G.fan = 0; G.forced++; logline(ctp->rcvid, "gate", "FAN 0", "FORCED", "WD_SENSOR_STALE"); }
+        if (!G.alarm){ G.alarm = 1; G.forced++; logline(ctp->rcvid, "gate", "ALARM 1", "FORCED", "WD_SENSOR_STALE"); }
+    }
+    enforce_invariants(0);
+    pthread_mutex_unlock(&gm);
+    return 0;
+}
+
 /* Deterministic rules for a proposal. Returns NULL if accepted, else rule id. */
 static int rate_ok(uid_t uid) {
     time_t t = time(NULL); rate_t *slot = NULL;
@@ -113,6 +135,7 @@ static const char *judge(uid_t uid, const char *act, int val) {
     time_t t = time(NULL);
     if (!rate_ok(uid)) return "R5_RATE";
     if (!G.have_sensor) return "R9_NO_SENSOR_DATA";   /* no reading yet: keep the safe boot state */
+    if (G.stale) return "R10_SENSOR_STALE";           /* blind: hold the fail-safe state */
     if (!strcmp(act, "COMP")) {
         /* safety rules first: a harmful request is refused even if it would change nothing */
         if (val == 0 && G.temp > T_COMP_OFF_MAX) return "R1_WARM_KEEP_COOLING";
@@ -160,7 +183,7 @@ static int handle_line(pid_t pid, uid_t uid, char *line) {
         time_t t = time(NULL);
         if (door && !G.door) G.door_open_since = t;
         if (!door) G.door_open_since = 0;
-        G.temp = temp; G.door = door; G.have_sensor = 1;
+        G.temp = temp; G.door = door; G.have_sensor = 1; G.last_sensor = t; G.stale = 0;
         if (door && G.fan) { G.fan = 0; G.forced++; logline(pid, "gate", "FAN 0", "FORCED", "INV_DOOR_FAN"); }
         enforce_invariants(pid);
         return EOK;
@@ -244,8 +267,13 @@ int main(int argc, char **argv) {
     if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != EOK)
         fprintf(stderr, "gate: warning: could not set SCHED_FIFO %d\n", prio);
 
-    dispatch_t *dpp = dispatch_create();
-    if (!dpp) { perror("dispatch_create"); return 1; }
+    /* Fixed-priority channel: without it a QNX server thread inherits the priority of the
+     * client it is serving, so a low-priority AI would make the gate run at low priority
+     * while handling its message. The gate always runs at its own SCHED_FIFO priority. */
+    int chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK);
+    if (chid == -1) { perror("ChannelCreate"); return 1; }
+    dispatch_t *dpp = dispatch_create_channel(chid, 0);
+    if (!dpp) { perror("dispatch_create_channel"); return 1; }
     iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &connect_funcs, _RESMGR_IO_NFUNCS, &io_funcs);
     io_funcs.write = io_write;
     io_funcs.read = io_read;
@@ -260,6 +288,14 @@ int main(int argc, char **argv) {
     G.comp_changed_at = 0;
     logline(getpid(), "gate", "start", "INFO", "SAFE_DEFAULT_COMP1_FAN1");
     fprintf(stderr, "gate: %s ready (SCHED_FIFO %d, min_cycle %ds, sensor uid %d, operator uid %d, log %s)\n", PATHNAME, prio, min_cycle_s, (int)sensor_uid, (int)operator_uid, logpath);
+
+    /* 1 Hz watchdog timer delivering a pulse to our own channel */
+    int wd_code = pulse_attach(dpp, MSG_FLAG_ALLOC_PULSE, 0, watchdog_pulse, NULL);
+    int coid = message_connect(dpp, MSG_FLAG_SIDE_CHANNEL);
+    struct sigevent ev; SIGEV_PULSE_INIT(&ev, coid, prio, wd_code, 0);
+    timer_t tid; struct itimerspec its = { .it_value = {1, 0}, .it_interval = {1, 0} };
+    if (timer_create(CLOCK_MONOTONIC, &ev, &tid) == -1 || timer_settime(tid, 0, &its, NULL) == -1)
+        perror("watchdog timer");
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {

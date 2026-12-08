@@ -1,3 +1,5 @@
 build/
 *.o
 config/pi/wpa_supplicant.conf
+__pycache__/
+*.pyc

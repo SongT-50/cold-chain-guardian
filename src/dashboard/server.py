@@ -7,9 +7,12 @@ Serves one page (English) + a small JSON API:
   GET  /api/log     -> last gate decisions (HACCP-style CSV, parsed)
   POST /api/clear   -> PROPOSE operator ALARM 0   (gate still checks temp is in band)
   POST /api/door?v=0|1, /api/fault?v=0.15|1.0 -> demo controls (synthetic sensor only)
+Operator actions (clear alarm, demo controls) need the operator token: a random value
+the server writes to ~/.ccg_operator_token (readable by the operator account only) and
+prints once at start. Reading state is open; changing anything is not.
 Usage: server.py [--port 8080]
 """
-import argparse, json, os, time
+import argparse, json, os, time, secrets, hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -42,6 +45,14 @@ def propose(line):
 
 PAGE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), encoding="utf-8").read()
 
+TOKEN = secrets.token_hex(8)
+
+def write_token():
+    p = os.path.expanduser("~/.ccg_operator_token")
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f: f.write(TOKEN + "\n")
+    print(f"operator token: {TOKEN}  (also in {p})", flush=True)
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, code, body, ctype="application/json"):
@@ -59,6 +70,8 @@ class H(BaseHTTPRequestHandler):
         self.send(404, "{}")
     def do_POST(self):
         u = urlparse(self.path); q = parse_qs(u.query)
+        if not hmac.compare_digest(self.headers.get("X-Operator-Token", ""), TOKEN):
+            return self.send(403, json.dumps({"error": "operator token required"}))
         if u.path == "/api/clear": return self.send(200, json.dumps({"accepted": propose("PROPOSE operator ALARM 0\n")}))
         if u.path in ("/api/door", "/api/fault"):
             v = q.get("v", ["0"])[0]
@@ -72,4 +85,5 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=8080); a = ap.parse_args()
+    write_token()
     ThreadingHTTPServer(("0.0.0.0", a.port), H).serve_forever()

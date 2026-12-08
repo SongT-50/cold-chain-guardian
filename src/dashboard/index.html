@@ -83,6 +83,8 @@ button:focus-visible{outline:3px solid #7fa8ff}
 <script>
 {
 const $ = id => document.getElementById(id);
+const tok = () => { let v = ""; try { v = localStorage.getItem("ccgTok") || ""; } catch (e) {} if (!v) { v = prompt("Operator token") || ""; try { localStorage.setItem("ccgTok", v); } catch (e) {} } return v; };
+const post = u => fetch(u, {method: "POST", headers: {"X-Operator-Token": tok()}}).then(r => { if (r.status === 403) { try { localStorage.removeItem("ccgTok"); } catch (e) {} } return r; });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let hist = [];
 function draw() {
@@ -115,9 +117,9 @@ async function tick() {
     $("log").innerHTML = log.reverse().map(e => `<tr class="${esc(e.verdict)} ${esc(e.src)}"><td>${esc(new Date(e.t * 1000).toLocaleTimeString("en-GB"))}</td><td>${esc(e.src)}</td><td>${esc(e.cmd)}</td><td class="v">${esc(e.verdict)}</td><td class="rule">${esc(e.rule.replace(/_/g," "))}</td><td>${esc(e.temp)}</td></tr>`).join("");
   } catch (e) { $("band").textContent = "gate unreachable"; }
 }
-$("clear").onclick = async () => { const r = await (await fetch("/api/clear", {method: "POST"})).json(); $("msg").textContent = r.accepted ? "Alarm cleared by operator." : "Gate refused: temperature not back in band yet."; tick(); };
-document.querySelectorAll("[data-door]").forEach(b => b.onclick = () => fetch("/api/door?v=" + b.dataset.door, {method: "POST"}).then(tick));
-document.querySelectorAll("[data-fault]").forEach(b => b.onclick = () => fetch("/api/fault?v=" + b.dataset.fault, {method: "POST"}).then(tick));
+$("clear").onclick = async () => { const resp = await post("/api/clear"); if (resp.status === 403) { $("msg").textContent = "Operator token required."; return; } const r = await resp.json(); $("msg").textContent = r.accepted ? "Alarm cleared by operator." : "Gate refused: temperature not back in band yet."; tick(); };
+document.querySelectorAll("[data-door]").forEach(b => b.onclick = () => post("/api/door?v=" + b.dataset.door).then(tick));
+document.querySelectorAll("[data-fault]").forEach(b => b.onclick = () => post("/api/fault?v=" + b.dataset.fault).then(tick));
 tick(); setInterval(tick, 1000);
 }
 </script>
