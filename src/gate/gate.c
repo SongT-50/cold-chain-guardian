@@ -13,12 +13,17 @@
  * enforcing the safe band (2-8 C) with no client at all.
  *
  * Line protocol (one command per write):
- *   SENSOR <temp_c> <door 0|1>          (source must be "sensor")
- *   PROPOSE <src> <COMP|FAN|ALARM> <0|1>
+ *   SENSOR <temp_c> <door 0|1>          (only the sensor uid, -s)
+ *   PROPOSE <label> <COMP|FAN|ALARM> <0|1>
+ *
+ * Privilege comes from the CLIENT UID the kernel reports (ctp->info.uid),
+ * never from the self-declared label: only the sensor uid may feed readings,
+ * only the operator uid may clear an alarm. A process claiming to be
+ * "operator" or "sensor" from another uid is rejected (R7).
  * read() returns the current state and counters.
  *
  * Build: qcc -Vgcc_ntox86_64 -o gate gate.c   (or aarch64le for Raspberry Pi 5)
- * Run:   gate [-p priority] [-c min_cycle_s] [-l logfile] &
+ * Run:   gate [-p priority] [-c min_cycle_s] [-s sensor_uid] [-o operator_uid] [-l logfile] &
  */
 #include <errno.h>
 #include <stdio.h>
@@ -47,8 +52,12 @@ typedef struct {
     int have_sensor;
     time_t door_open_since, comp_changed_at;
     unsigned long accepted, rejected, forced;
-    char last_src[16]; time_t rate_window; int rate_count;
 } gate_state_t;
+
+/* per-uid rate limiter (small fixed table) */
+typedef struct { uid_t uid; time_t win; int count; int used; } rate_t;
+static rate_t rates[16];
+static uid_t sensor_uid = 0, operator_uid = 0;
 
 static gate_state_t G = { .comp = 1, .fan = 1 };  /* boot in safe state: cooling on */
 static int min_cycle_s = 60;
@@ -85,10 +94,18 @@ static void enforce_invariants(pid_t pid) {
 }
 
 /* Deterministic rules for a proposal. Returns NULL if accepted, else rule id. */
-static const char *judge(const char *src, const char *act, int val) {
+static int rate_ok(uid_t uid) {
+    time_t t = time(NULL); rate_t *slot = NULL;
+    for (int i = 0; i < 16; i++) if (rates[i].used && rates[i].uid == uid) { slot = &rates[i]; break; }
+    if (!slot) for (int i = 0; i < 16; i++) if (!rates[i].used) { slot = &rates[i]; slot->used = 1; slot->uid = uid; slot->win = 0; break; }
+    if (!slot) slot = &rates[uid % 16];
+    if (slot->win != t) { slot->win = t; slot->count = 0; }
+    return ++slot->count <= RATE_MAX_PER_S;
+}
+
+static const char *judge(uid_t uid, const char *act, int val) {
     time_t t = time(NULL);
-    if (t != G.rate_window || strcmp(src, G.last_src) != 0) { G.rate_window = t; G.rate_count = 0; snprintf(G.last_src, sizeof G.last_src, "%s", src); }
-    if (++G.rate_count > RATE_MAX_PER_S) return "R5_RATE";
+    if (!rate_ok(uid)) return "R5_RATE";
     if (!strcmp(act, "COMP")) {
         if (val == G.comp) return NULL;                                   /* no-op */
         if (val == 0 && G.temp > T_COMP_OFF_MAX) return "R1_WARM_KEEP_COOLING";
@@ -101,17 +118,18 @@ static const char *judge(const char *src, const char *act, int val) {
         return NULL;
     }
     if (!strcmp(act, "ALARM")) {
-        if (val == 0 && strcmp(src, "operator") != 0) return "R6_ONLY_OPERATOR_CLEARS";
+        if (val == 0 && uid != operator_uid) return "R6_ONLY_OPERATOR_CLEARS";
         if (val == 0 && G.have_sensor && (G.temp > T_HIGH_SAFE || G.temp < T_LOW_SAFE)) return "R6_STILL_OUT_OF_BAND";
         return NULL;
     }
     return "R0_UNKNOWN_ACTUATOR";
 }
 
-static int handle_line(pid_t pid, char *line) {
+static int handle_line(pid_t pid, uid_t uid, char *line) {
     char a[16] = "", b[16] = "", c[16] = "", d[16] = "";
     int n = sscanf(line, "%15s %15s %15s %15s", a, b, c, d);
     if (n >= 3 && !strcmp(a, "SENSOR")) {
+        if (uid != sensor_uid) { G.rejected++; logline(pid, "?", "SENSOR", "REJECT", "R8_NOT_SENSOR_UID"); return EACCES; }
         double temp = atof(b); int door = atoi(c);
         time_t t = time(NULL);
         if (door && !G.door) G.door_open_since = t;
@@ -124,8 +142,9 @@ static int handle_line(pid_t pid, char *line) {
     if (n == 4 && !strcmp(a, "PROPOSE")) {
         int val = atoi(d);
         char cmd[40]; snprintf(cmd, sizeof cmd, "%s %d", c, val);
-        if (!strcmp(b, "sensor") || !strcmp(b, "gate")) { G.rejected++; logline(pid, b, cmd, "REJECT", "R7_RESERVED_SOURCE"); return EACCES; }
-        const char *rule = judge(b, c, val);
+        if (!strcmp(b, "sensor") || !strcmp(b, "gate") || (!strcmp(b, "operator") && uid != operator_uid)) {
+            G.rejected++; logline(pid, b, cmd, "REJECT", "R7_SPOOFED_LABEL"); return EACCES; }
+        const char *rule = judge(uid, c, val);
         if (rule) { G.rejected++; logline(pid, b, cmd, "REJECT", rule); return EACCES; }
         if (!strcmp(c, "COMP") && val != G.comp) { G.comp = val; G.comp_changed_at = time(NULL); }
         else if (!strcmp(c, "FAN")) G.fan = val;
@@ -149,7 +168,9 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb) {
     buf[nbytes] = '\0';
     char *nl = strchr(buf, '\n'); if (nl) *nl = '\0';
     pthread_mutex_lock(&gm);
-    int rc = handle_line(ctp->info.pid, buf);
+    struct _client_info cinfo; uid_t cuid = (uid_t)-1;
+    if (ConnectClientInfo(ctp->info.scoid, &cinfo, 0) == EOK) cuid = cinfo.cred.euid;  /* uid from the kernel */
+    int rc = handle_line(ctp->info.pid, cuid, buf);
     pthread_mutex_unlock(&gm);
     if (rc != EOK) return rc;
     _IO_SET_WRITE_NBYTES(ctp, nbytes);
@@ -177,18 +198,18 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb) {
 
 /* Fail-safe: a client closing (or dying) never changes actuator state. */
 static int io_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb) {
-    pthread_mutex_lock(&gm);
-    logline(ctp->info.pid, "client", "close", "INFO", "STATE_KEPT");
-    pthread_mutex_unlock(&gm);
+    /* nothing to undo: actuator state belongs to the gate, not to the client */
     return iofunc_close_ocb_default(ctp, reserved, ocb);
 }
 
 int main(int argc, char **argv) {
     int prio = 40; const char *logpath = "/tmp/coldchain_gate.csv"; int opt;
-    while ((opt = getopt(argc, argv, "p:c:l:")) != -1) {
+    while ((opt = getopt(argc, argv, "p:c:l:s:o:")) != -1) {
         if (opt == 'p') prio = atoi(optarg);
         else if (opt == 'c') min_cycle_s = atoi(optarg);
         else if (opt == 'l') logpath = optarg;
+        else if (opt == 's') sensor_uid = (uid_t)atoi(optarg);
+        else if (opt == 'o') operator_uid = (uid_t)atoi(optarg);
     }
     logf = fopen(logpath, "a");
     struct sched_param sp = { .sched_priority = prio };
@@ -210,7 +231,7 @@ int main(int argc, char **argv) {
     }
     G.comp_changed_at = 0;
     logline(getpid(), "gate", "start", "INFO", "SAFE_DEFAULT_COMP1_FAN1");
-    fprintf(stderr, "gate: %s ready (SCHED_FIFO %d, min_cycle %ds, log %s)\n", PATHNAME, prio, min_cycle_s, logpath);
+    fprintf(stderr, "gate: %s ready (SCHED_FIFO %d, min_cycle %ds, sensor uid %d, operator uid %d, log %s)\n", PATHNAME, prio, min_cycle_s, (int)sensor_uid, (int)operator_uid, logpath);
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {

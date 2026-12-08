@@ -10,5 +10,5 @@ sleep 1
 $S scp $O $R/build/hello $R/build/gate $R/tests/gate_scenario.sh qnxuser@localhost:/tmp/
 SSH="$S ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR qnxuser@localhost"
 $SSH 'chmod +x /tmp/hello /tmp/gate /tmp/gate_scenario.sh; /tmp/hello'
-$SSH 'echo qnxuser | sudo -S sh -c "slay -f gate 2>/dev/null; rm -f /tmp/coldchain_gate.csv; nohup /tmp/gate -c 60 >/tmp/gate.out 2>&1 </dev/null &" ; sleep 1; ls -l /dev/coldchain/'
+$SSH 'echo qnxuser | sudo -S sh -c "slay -f gate 2>/dev/null; rm -f /tmp/coldchain_gate.csv; nohup /tmp/gate -c 60 -s 0 -o 0 >/tmp/gate.out 2>&1 </dev/null &" ; sleep 1; ls -l /dev/coldchain/'
 $SSH 'sh /tmp/gate_scenario.sh'

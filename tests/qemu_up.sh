@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start QNX QSTI in QEMU (WSL, KVM) as a daemon; serial console -> /root/qnxqemu/serial.log; ssh on localhost:2222.
 D=/root/qnxqemu/qemu
-pkill -f qemu-system-x86_64 2>/dev/null; sleep 1
+[ -f /root/qnxqemu/qemu.pid ] && kill $(cat /root/qnxqemu/qemu.pid) 2>/dev/null; sleep 1
 cd $D && qemu-system-x86_64 -enable-kvm -cpu host,host-phys-bits-limit=39 -smp 4 -m 4G \
   -drive file=$D/output/disk-qemu.vmdk,if=ide,id=drv0 -kernel $D/output/ifs.bin \
   -netdev user,id=net0,hostfwd=tcp::2222-:22 -device virtio-net-pci,netdev=net0 \

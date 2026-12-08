@@ -12,6 +12,7 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 |---|---|
 | Resource manager owning `/dev/coldchain/actuator` (`resmgr_attach`, `iofunc_*`, `dispatch_*`) | `src/gate/gate.c` `main()`, `io_write()`, `io_read()` |
 | Fail-safe on client close/death (`close_ocb`) | `src/gate/gate.c` `io_close_ocb()` |
+| Client identity from the kernel (`ConnectClientInfo` → euid) | `src/gate/gate.c` `io_write()` |
 | Real-time priority (`SCHED_FIFO`) for the gate | `src/gate/gate.c` `main()` |
 | Native message passing (`ChannelCreate`) toolchain check | `src/tools/hello.c` |
 | Runs on QNX 8.0 x86_64 (QEMU) — scenario output | `tests/last_run.txt` |
@@ -23,9 +24,10 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 | R2 | AI may not start the compressor below 3.0 °C (freeze risk) |
 | R3 | Compressor anti-short-cycle (minimum cycle time) |
 | R4 | Fan may not run while the door is open |
-| R5 | Rate limit per source |
-| R6 | Only the operator may clear an alarm, and only when back in band |
-| R7 | Reserved sources (`sensor`, `gate`) cannot be spoofed |
+| R5 | Rate limit per client uid |
+| R6 | Only the operator uid may clear an alarm, and only when back in band |
+| R7 | Labels `sensor`, `gate`, `operator` cannot be claimed from another uid |
+| R8 | Only the sensor uid may feed readings (uid comes from the kernel via `ConnectClientInfo`, not from the message) |
 | INV | Gate enforces 2–8 °C by itself: >8 °C forces cooling + alarm, <2 °C stops cooling, door open >60 s raises alarm |
 
 ## Build and run
