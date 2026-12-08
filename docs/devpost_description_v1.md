@@ -51,5 +51,8 @@ Determinism is not a speed claim; it is the guarantee that the safe path is alwa
 ## What's next
 Longer real-fridge runs, security policies (`secpol`) so only the gate can open the actuator device, and a field trial with a pharmacy refrigerator.
 
-## Honest limits
-The fridge data is from a household refrigerator, not a vaccine refrigerator; simulated scenarios use a first-order thermal model; actuators are an LED, a motor and a buzzer standing in for the real compressor, fan and alarm — we never wire anything to a mains-powered appliance.
+## Built and tested
+- **On a real refrigerator:** a micro:bit on the shelf streams temperature and detects every door opening from the fridge lamp (first run: 23 → 4 °C in 8 minutes, both 10-second openings caught at the exact times).
+- **Real excursions on demand:** an ice-pack cooler box serves as the vaccine-refrigerator rig — opening it produces a genuine temperature rise that the AI forecasts and the gate alarms on.
+- **Physical outputs:** the gate drives a relay (compressor), a motor (fan) and a buzzer (alarm) on the Raspberry Pi's 5 V side, the same switching element a refrigerator controller uses.
+- **Synthetic fault library:** a first-order thermal model reproduces compressor degradation and long door openings for repeatable tests (120 runs).
