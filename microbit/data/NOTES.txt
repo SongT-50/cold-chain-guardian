@@ -1,0 +1,1 @@
+overnight run: micro:bit placed in fridge 2026-12-08 22:35 KST after log erase (family may open the door; real usage)

@@ -1,0 +1,7 @@
+# Copy to the BOOT partition of the SD card as  wpa_supplicant.conf  (QNX QSTI docs: "Wi-Fi" section).
+# Fill in the two values yourself. Never commit the real file.
+network={
+    ssid="YOUR_WIFI_NAME"
+    key_mgmt=WPA-PSK
+    psk="YOUR_WIFI_PASSWORD"
+}
