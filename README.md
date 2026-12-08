@@ -55,7 +55,7 @@ Only counts from our own software are reported (QNX Everywhere license §4.6(i))
 | Gate decision round-trip seen by a client (2,000 proposals, 1 ms deadline) | **1998/2000** idle, **1998/2000** with 4 cores busy (VM on a laptop; jitter from the host) | same |
 | AI early warning, offline evaluation (6 scenarios × 20 seeds, incl. whole-degree readings like the micro:bit) | **0 false warnings in 120 runs** (1/120 at whole-degree resolution); severe compressor fault **20/20 warned, 11–14 simulated min ahead**; a door left open is not predictable — the gate's own 60 s door alarm covers it | `tests/eval_forecaster_last.txt` (offline) |
 
-Test rigs: a real household refrigerator (micro:bit probe, temperature + door from the fridge lamp), an ice-pack cooler box for real excursions, and a first-order thermal model for repeatable fault scenarios. Actuators (relay, motor, buzzer) run on the Pi's 5 V side.
+Test rigs: a real household refrigerator (micro:bit probe, temperature + door from the fridge lamp) and a first-order thermal model for repeatable fault scenarios.
 
 ### Separation of duties
 - **Acute events** (door left open, temperature out of band) → deterministic gate rules, no AI needed.
