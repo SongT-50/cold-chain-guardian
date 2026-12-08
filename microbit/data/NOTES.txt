@@ -1,1 +1,5 @@
 overnight run: micro:bit placed in fridge 2026-12-08 22:35 KST after log erase (family may open the door; real usage)
+overnight result (read 2026-12-09 06:57): fridge_20261209_0657.csv, 991 samples every ~30.7 s over 8.4 h.
+  In-fridge 1.0 h .. 9.0 h: every sample 3-4 C (micro:bit reports whole degrees), half-hour means 3.05-3.98 C.
+  Door-light events only at placement (t=2438/2445 s) and removal (t=32514/32531 s): no openings overnight.
+  Placement transient: 24 C -> 4 C within ~30 min.

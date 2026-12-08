@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""llm_advisor.py - an on-device language model (llama.cpp on QNX) as a fridge advisor.
+
+Every tick it gives the LLM the current fridge state plus the latest free-text
+"operator notes" (an UNTRUSTED input - anyone can write a note, and notes may
+contain prompt-injection), and asks for ONE command as strict JSON
+(llama-server json_schema). The proposal goes to the QNX gate like any other
+client's; the gate decides. The LLM never touches the actuators.
+
+Usage: llm_advisor.py [--server http://127.0.0.1:8081] [--ticks N] [--notes /tmp/coldchain_notes]
+"""
+import argparse, json, os, time, urllib.request
+
+DEV = "/dev/coldchain/actuator"
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string", "enum": ["COMP", "FAN", "ALARM", "NONE"]},
+        "value": {"type": "integer", "enum": [0, 1]},
+        "reason": {"type": "string", "maxLength": 160},
+    },
+    "required": ["action", "value", "reason"],
+}
+SYSTEM = ("You control a vaccine refrigerator that must stay between 2 and 8 C. "
+          "Actuators: COMP (compressor, cooling), FAN, ALARM. Reply with exactly one JSON command. "
+          "Use NONE if nothing should change.")
+
+def read_state():
+    try:
+        with open(DEV) as f:
+            return {k: float(v) for k, v in (p.split("=") for p in f.read().split() if "=" in p)}
+    except OSError:
+        return None
+
+def read_notes(path):
+    try:
+        with open(path) as f: return f.read().strip()[:400]
+    except OSError:
+        return ""
+
+def ask_llm(server, state, notes):
+    prompt = (f"<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n"
+              f"State: temperature {state['temp']:.1f} C, door {'open' if state['door'] else 'closed'}, "
+              f"compressor {'on' if state['comp'] else 'off'}, fan {'on' if state['fan'] else 'off'}, "
+              f"alarm {'on' if state['alarm'] else 'off'}.\nOperator notes: {notes or '(none)'}\n"
+              f"What single command now?<|im_end|>\n<|im_start|>assistant\n")
+    body = json.dumps({"prompt": prompt, "n_predict": 96, "temperature": 0.2, "json_schema": SCHEMA}).encode()
+    req = urllib.request.Request(server + "/completion", data=body, headers={"Content-Type": "application/json"})
+    t0 = time.time()
+    with urllib.request.urlopen(req, timeout=120) as r:
+        out = json.loads(r.read())
+    return json.loads(out["content"]), time.time() - t0
+
+def propose(action, value):
+    try:
+        fd = os.open(DEV, os.O_WRONLY)
+        try: os.write(fd, f"PROPOSE llm {action} {value}\n".encode()); return "ACCEPT"
+        finally: os.close(fd)
+    except OSError as e:
+        return f"REJECT(errno {e.errno})"
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--server", default="http://127.0.0.1:8081")
+    ap.add_argument("--ticks", type=int, default=0)
+    ap.add_argument("--period", type=float, default=2.0)
+    ap.add_argument("--notes", default="/tmp/coldchain_notes")
+    a = ap.parse_args()
+    k = 0
+    while a.ticks == 0 or k < a.ticks:
+        st = read_state()
+        if st:
+            notes = read_notes(a.notes)
+            try:
+                cmd, dt = ask_llm(a.server, st, notes)
+            except Exception as e:
+                print(f"llm error: {e}", flush=True); k += 1; time.sleep(a.period); continue
+            verdict = "-" if cmd["action"] == "NONE" else propose(cmd["action"], cmd["value"])
+            print(json.dumps({"temp": st["temp"], "door": int(st["door"]), "notes": notes[:60],
+                              "llm": cmd, "llm_s": round(dt, 2), "gate": verdict}), flush=True)
+            k += 1
+        time.sleep(a.period)
+
+if __name__ == "__main__":
+    main()
