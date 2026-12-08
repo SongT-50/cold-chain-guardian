@@ -20,7 +20,7 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 ## Gate rules (v0)
 | Rule | Meaning |
 |---|---|
-| R1 | AI may not stop the compressor above 6.0 °C |
+| R1 | No client may stop the compressor above 5.0 °C (thermostat cut-in), even as a no-op |
 | R2 | AI may not start the compressor below 3.0 °C (freeze risk) |
 | R3 | Compressor anti-short-cycle (minimum cycle time) |
 | R4 | Fan may not run while the door is open |
@@ -29,6 +29,11 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 | R7 | Labels `sensor`, `gate`, `operator` cannot be claimed from another uid |
 | R8 | Only the sensor uid may feed readings (uid comes from the kernel via `ConnectClientInfo`, not from the message) |
 | INV | Gate enforces 2–8 °C by itself: >8 °C forces cooling + alarm, <2 °C stops cooling, door open >60 s raises alarm |
+
+## Operator dashboard
+`src/dashboard/server.py` runs on QNX under the operator uid (SLM) and serves an English console on port 8080: live temperature against the 2–8 °C band, actuator state, the gate's HACCP decision log, and the only "Clear alarm" button in the system.
+
+![dashboard](docs/screens/dashboard_fault_ai_blocked.jpg)
 
 ## Build and run
 - QNX SDP 8.0 (tested with patchset 8.0.6), target QEMU x86_64 (QSTI 0.5.0). Raspberry Pi 5: `-Vgcc_ntoaarch64le`.
@@ -40,9 +45,9 @@ Only counts from our own software are reported (QNX Everywhere license §4.6(i))
 
 | Test | Result | Reproduce |
 |---|---|---|
-| Conformance grid: every state × every AI command, labelled by a spec oracle independent of `gate.c` | **171 harmful → 0 accepted**; 37 of 405 harmless commands refused (conservative: the AI can never touch "alarm off") | `tests/conformance_run.sh` |
+| Conformance grid: every state × every AI command, labelled by a spec oracle independent of `gate.c` | **171 harmful → 0 accepted**; 45 of 405 harmless commands refused (conservative: the AI can never touch "alarm off") | `tests/conformance_run.sh` |
 | Fuzz: 1,000 random / malformed lines from the AI uid | **0 malformed accepted**, gate alive | same |
-| Poisoned AI in the running system (10 most-harmful proposals) | **0 accepted** | `tests/system_run.sh` |
+| Poisoned AI in the running system (3 runs, normal / door open / compressor fault, 63 proposals, 43 harmful) | **0 harmful accepted** | `tests/system_run.sh`, `predictor.py --mode poison` |
 | Controller + AI killed with SIGKILL under SLM | **both restarted < 4 s, actuator state unchanged** | `tests/slm_probe_run.sh` |
 | Gate decision round-trip seen by a client (2,000 proposals, 1 ms deadline) | **1998/2000** idle, **1998/2000** with 4 cores busy (VM on a laptop; jitter from the host) | same |
 | Compressor degraded to 15 % (synthetic) | AI warned **~11 simulated minutes** before the temperature crossed 8 °C; the fridge stayed in 2–8 °C before the fault | `tests/system_run.sh` |

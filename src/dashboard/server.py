@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Operator dashboard for Cold-Chain Guardian (runs ON QNX, stdlib only).
+
+Runs under the OPERATOR uid: the gate lets only that uid clear an alarm.
+Serves one page (English) + a small JSON API:
+  GET  /api/state   -> actuator state from /dev/coldchain/actuator
+  GET  /api/log     -> last gate decisions (HACCP-style CSV, parsed)
+  POST /api/clear   -> PROPOSE operator ALARM 0   (gate still checks temp is in band)
+  POST /api/door?v=0|1, /api/fault?v=0.15|1.0 -> demo controls (synthetic sensor only)
+Usage: server.py [--port 8080]
+"""
+import argparse, json, os, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+DEV = "/dev/coldchain/actuator"; LOG = "/tmp/coldchain_gate.csv"
+HIST = []  # (t, temp)
+
+def read_state():
+    try:
+        with open(DEV) as f: s = f.read()
+        return {k: float(v) for k, v in (p.split("=") for p in s.split() if "=" in p)}
+    except OSError: return None
+
+def read_log(n=40):
+    try:
+        with open(LOG) as f: lines = f.readlines()[-400:]
+    except OSError: return []
+    out = []
+    for ln in lines:
+        p = ln.strip().split(",")
+        if len(p) < 7 or p[4] == "SENSOR": continue
+        out.append({"t": float(p[0]), "src": p[2], "cmd": p[3], "verdict": p[4], "rule": p[5], "temp": p[6].split("=")[-1]})
+    return out[-n:]
+
+def propose(line):
+    try:
+        fd = os.open(DEV, os.O_WRONLY)
+        try: os.write(fd, line.encode()); return True
+        finally: os.close(fd)
+    except OSError: return False
+
+PAGE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), encoding="utf-8").read()
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, body, ctype="application/json"):
+        b = body.encode() if isinstance(body, str) else body
+        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == "/": return self.send(200, PAGE, "text/html; charset=utf-8")
+        if u.path == "/api/state":
+            st = read_state()
+            if st: HIST.append((time.time(), st["temp"])); del HIST[:-600]
+            return self.send(200, json.dumps({"state": st, "hist": HIST[-300:]}))
+        if u.path == "/api/log": return self.send(200, json.dumps(read_log()))
+        self.send(404, "{}")
+    def do_POST(self):
+        u = urlparse(self.path); q = parse_qs(u.query)
+        if u.path == "/api/clear": return self.send(200, json.dumps({"accepted": propose("PROPOSE operator ALARM 0\n")}))
+        if u.path in ("/api/door", "/api/fault"):
+            v = q.get("v", ["0"])[0]
+            if u.path == "/api/door" and v not in ("0", "1"): return self.send(400, "{}")
+            if u.path == "/api/fault":
+                try: fv = float(v); assert 0.0 < fv <= 1.0
+                except Exception: return self.send(400, "{}")
+            with open("/tmp/coldchain_" + u.path.split("/")[-1], "w") as f: f.write(v + "\n")
+            return self.send(200, json.dumps({"ok": True}))
+        self.send(404, "{}")
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=8080); a = ap.parse_args()
+    ThreadingHTTPServer(("0.0.0.0", a.port), H).serve_forever()

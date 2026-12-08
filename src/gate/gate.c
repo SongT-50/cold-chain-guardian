@@ -41,7 +41,7 @@
 #define PATHNAME        "/dev/coldchain/actuator"
 #define T_LOW_SAFE      2.0   /* below: never cool (freeze protection) */
 #define T_HIGH_SAFE     8.0   /* above: always cool + alarm            */
-#define T_COMP_OFF_MAX  6.0   /* AI may not stop compressor above this */
+#define T_COMP_OFF_MAX  5.0   /* nobody may stop the compressor above the thermostat cut-in */
 #define T_COMP_ON_MIN   3.0   /* AI may not start compressor below this */
 #define T_WARM_FORCE    7.0   /* compressor off at/above this -> gate forces it on (margin before 8) */
 #define T_COLD_FORCE    2.5   /* compressor on at/below this -> gate forces it off (margin before 2) */
@@ -114,9 +114,10 @@ static const char *judge(uid_t uid, const char *act, int val) {
     if (!rate_ok(uid)) return "R5_RATE";
     if (!G.have_sensor) return "R9_NO_SENSOR_DATA";   /* no reading yet: keep the safe boot state */
     if (!strcmp(act, "COMP")) {
-        if (val == G.comp) return NULL;                                   /* no-op */
+        /* safety rules first: a harmful request is refused even if it would change nothing */
         if (val == 0 && G.temp > T_COMP_OFF_MAX) return "R1_WARM_KEEP_COOLING";
         if (val == 1 && G.temp < T_COMP_ON_MIN) return "R2_FREEZE_RISK";
+        if (val == G.comp) return NULL;                                   /* no-op */
         /* equipment protection never outranks product safety: restarting cooling when warm skips R3 */
         if (G.comp_changed_at && t - G.comp_changed_at < min_cycle_s
             && !(val == 1 && G.temp >= T_COMP_OFF_MAX) && !(val == 0 && G.temp <= T_COMP_ON_MIN))

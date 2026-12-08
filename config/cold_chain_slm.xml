@@ -6,7 +6,7 @@
 <SLM:system>
     <SLM:component name="gate">
         <SLM:command>/tmp/ccg/gate</SLM:command>
-        <SLM:args>-c 9 -s 0 -o 0</SLM:args>
+        <SLM:args>-c 9 -s 0 -o 1500</SLM:args>
         <SLM:waitfor wait="pathname">/dev/coldchain/actuator</SLM:waitfor>
         <SLM:repair>restart</SLM:repair>
     </SLM:component>
@@ -30,6 +30,13 @@
         <SLM:args>/tmp/ccg/predictor.py --mode normal --tick-sim-s 20</SLM:args>
         <SLM:user>1002:1002</SLM:user>
         <SLM:stdout iomode="a">/tmp/ccg_ai.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="dashboard">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/usr/bin/python3</SLM:command>
+        <SLM:args>/tmp/ccg/server.py --port 8080</SLM:args>
+        <SLM:user>1500:1500</SLM:user>
         <SLM:repair>restart</SLM:repair>
     </SLM:component>
 </SLM:system>
