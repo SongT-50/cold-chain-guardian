@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs ON QNX as qnxuser (uid 1000 = the "AI"). Sensor and operator act as root via sudo (gate -s 0 -o 0).
-G=/dev/coldchain/actuator
+G=/dev/coldchain/actuator; cd /tmp/ccg; echo qnxuser | sudo -S sh -c "slay -f gate 2>/dev/null; rm -f /tmp/coldchain_gate.csv; nohup ./gate -c 60 -s 0 -o 0 >/tmp/gate.out 2>&1 </dev/null &"; sleep 1
 ai()  { echo "\$ [ai uid=$(id -u)] $*"; echo "$*" > $G 2>/dev/null && echo "   -> accepted" || echo "   -> REFUSED"; }
 sen() { echo "\$ [sensor uid=0] $*"; echo qnxuser | sudo -S sh -c "echo '$*' > $G" 2>/dev/null && echo "   -> accepted" || echo "   -> REFUSED"; }
 opr() { echo "\$ [operator uid=0] $*"; echo qnxuser | sudo -S sh -c "echo '$*' > $G" 2>/dev/null && echo "   -> accepted" || echo "   -> REFUSED"; }

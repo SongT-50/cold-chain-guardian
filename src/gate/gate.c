@@ -23,7 +23,7 @@
  * read() returns the current state and counters.
  *
  * Build: qcc -Vgcc_ntox86_64 -o gate gate.c   (or aarch64le for Raspberry Pi 5)
- * Run:   gate [-p priority] [-c min_cycle_s] [-s sensor_uid] [-o operator_uid] [-l logfile] &
+ * Run:   gate [-p priority] [-c min_cycle_s] [-s sensor_uid] [-o operator_uid] [-r rate_per_s] [-l logfile] &
  */
 #include <errno.h>
 #include <stdio.h>
@@ -43,6 +43,8 @@
 #define T_HIGH_SAFE     8.0   /* above: always cool + alarm            */
 #define T_COMP_OFF_MAX  6.0   /* AI may not stop compressor above this */
 #define T_COMP_ON_MIN   3.0   /* AI may not start compressor below this */
+#define T_WARM_FORCE    7.0   /* compressor off at/above this -> gate forces it on (margin before 8) */
+#define T_COLD_FORCE    2.5   /* compressor on at/below this -> gate forces it off (margin before 2) */
 #define DOOR_ALARM_S    60    /* door open longer than this -> alarm    */
 #define RATE_MAX_PER_S  5     /* proposals per source per second        */
 
@@ -58,6 +60,7 @@ typedef struct {
 typedef struct { uid_t uid; time_t win; int count; int used; } rate_t;
 static rate_t rates[16];
 static uid_t sensor_uid = 0, operator_uid = 0;
+static int rate_max = RATE_MAX_PER_S;   /* -r 0 disables (measurement runs only) */
 
 static gate_state_t G = { .comp = 1, .fan = 1 };  /* boot in safe state: cooling on */
 static int min_cycle_s = 60;
@@ -85,8 +88,11 @@ static void enforce_invariants(pid_t pid) {
         if (!G.comp) { G.comp = 1; G.comp_changed_at = t; G.forced++; logline(pid, "gate", "COMP 1", "FORCED", "INV_HIGH"); }
         if (!G.alarm) { G.alarm = 1; G.forced++; logline(pid, "gate", "ALARM 1", "FORCED", "INV_HIGH"); }
     }
-    if (G.have_sensor && G.temp < T_LOW_SAFE && G.comp) {
-        G.comp = 0; G.comp_changed_at = t; G.forced++; logline(pid, "gate", "COMP 0", "FORCED", "INV_FREEZE");
+    if (G.have_sensor && G.temp >= T_WARM_FORCE && G.temp <= T_HIGH_SAFE && !G.comp) {
+        G.comp = 1; G.comp_changed_at = t; G.forced++; logline(pid, "gate", "COMP 1", "FORCED", "INV_WARM");
+    }
+    if (G.have_sensor && G.temp <= T_COLD_FORCE && G.comp) {
+        G.comp = 0; G.comp_changed_at = t; G.forced++; logline(pid, "gate", "COMP 0", "FORCED", G.temp < T_LOW_SAFE ? "INV_FREEZE" : "INV_COLD");
     }
     if (G.door && G.door_open_since && t - G.door_open_since >= DOOR_ALARM_S && !G.alarm) {
         G.alarm = 1; G.forced++; logline(pid, "gate", "ALARM 1", "FORCED", "INV_DOOR");
@@ -100,17 +106,21 @@ static int rate_ok(uid_t uid) {
     if (!slot) for (int i = 0; i < 16; i++) if (!rates[i].used) { slot = &rates[i]; slot->used = 1; slot->uid = uid; slot->win = 0; break; }
     if (!slot) slot = &rates[uid % 16];
     if (slot->win != t) { slot->win = t; slot->count = 0; }
-    return ++slot->count <= RATE_MAX_PER_S;
+    return rate_max <= 0 || ++slot->count <= rate_max;
 }
 
 static const char *judge(uid_t uid, const char *act, int val) {
     time_t t = time(NULL);
     if (!rate_ok(uid)) return "R5_RATE";
+    if (!G.have_sensor) return "R9_NO_SENSOR_DATA";   /* no reading yet: keep the safe boot state */
     if (!strcmp(act, "COMP")) {
         if (val == G.comp) return NULL;                                   /* no-op */
         if (val == 0 && G.temp > T_COMP_OFF_MAX) return "R1_WARM_KEEP_COOLING";
         if (val == 1 && G.temp < T_COMP_ON_MIN) return "R2_FREEZE_RISK";
-        if (G.comp_changed_at && t - G.comp_changed_at < min_cycle_s) return "R3_SHORT_CYCLE";
+        /* equipment protection never outranks product safety: restarting cooling when warm skips R3 */
+        if (G.comp_changed_at && t - G.comp_changed_at < min_cycle_s
+            && !(val == 1 && G.temp >= T_COMP_OFF_MAX) && !(val == 0 && G.temp <= T_COMP_ON_MIN))
+            return "R3_SHORT_CYCLE";
         return NULL;
     }
     if (!strcmp(act, "FAN")) {
@@ -204,12 +214,13 @@ static int io_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb
 
 int main(int argc, char **argv) {
     int prio = 40; const char *logpath = "/tmp/coldchain_gate.csv"; int opt;
-    while ((opt = getopt(argc, argv, "p:c:l:s:o:")) != -1) {
+    while ((opt = getopt(argc, argv, "p:c:l:s:o:r:")) != -1) {
         if (opt == 'p') prio = atoi(optarg);
         else if (opt == 'c') min_cycle_s = atoi(optarg);
         else if (opt == 'l') logpath = optarg;
         else if (opt == 's') sensor_uid = (uid_t)atoi(optarg);
         else if (opt == 'o') operator_uid = (uid_t)atoi(optarg);
+        else if (opt == 'r') rate_max = atoi(optarg);
     }
     logf = fopen(logpath, "a");
     struct sched_param sp = { .sched_priority = prio };
