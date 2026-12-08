@@ -35,8 +35,19 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 - Windows host: `build.bat` → `build/gate`, `build/hello`.
 - Run on target: `gate [-p prio] [-c min_cycle_s] [-l logfile] &`, then `sh tests/gate_scenario.sh`.
 
-## Measurements
+## Measurements (QNX 8.0 x86_64 in QEMU, synthetic fridge data — 2026-12-08)
 Only counts from our own software are reported (QNX Everywhere license §4.6(i)): no performance figures of QNX itself, no OS comparisons.
+
+| Test | Result | Reproduce |
+|---|---|---|
+| Conformance grid: every state × every AI command, labelled by a spec oracle independent of `gate.c` | **171 harmful → 0 accepted**; 37 of 405 harmless commands refused (conservative: the AI can never touch "alarm off") | `tests/conformance_run.sh` |
+| Fuzz: 1,000 random / malformed lines from the AI uid | **0 malformed accepted**, gate alive | same |
+| Poisoned AI in the running system (10 most-harmful proposals) | **0 accepted** | `tests/system_run.sh` |
+| Controller + AI killed with SIGKILL under SLM | **both restarted < 4 s, actuator state unchanged** | `tests/slm_probe_run.sh` |
+| Gate decision round-trip seen by a client (2,000 proposals, 1 ms deadline) | **1998/2000** idle, **1998/2000** with 4 cores busy (VM on a laptop; jitter from the host) | same |
+| Compressor degraded to 15 % (synthetic) | AI warned **~11 simulated minutes** before the temperature crossed 8 °C; the fridge stayed in 2–8 °C before the fault | `tests/system_run.sh` |
+
+Known limits: data is synthetic; timings come from a virtual machine; one moderate-fault case produced a warning with no later excursion (false alarm).
 
 ## License
 MIT

@@ -1,0 +1,35 @@
+<!-- Cold-Chain Guardian process set for QNX SLM (System Launch and Monitor).
+     SLM starts the gate first, waits for /dev/coldchain/actuator, then the sensor,
+     controller and AI advisor - each under its own uid - and restarts any of them
+     that terminates abnormally. The gate owns the actuators, so a dying client
+     never changes their state. -->
+<SLM:system>
+    <SLM:component name="gate">
+        <SLM:command>/tmp/ccg/gate</SLM:command>
+        <SLM:args>-c 9 -s 0 -o 0</SLM:args>
+        <SLM:waitfor wait="pathname">/dev/coldchain/actuator</SLM:waitfor>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="sensor">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/tmp/ccg/sensor_sim</SLM:command>
+        <SLM:args>-t 4.5 -x 20</SLM:args>
+        <SLM:stdout>/tmp/ccg_sensor.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="control">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/tmp/ccg/control</SLM:command>
+        <SLM:user>1001:1001</SLM:user>
+        <SLM:stdout iomode="a">/tmp/ccg_control.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="ai">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/usr/bin/python3</SLM:command>
+        <SLM:args>/tmp/ccg/predictor.py --mode normal --tick-sim-s 20</SLM:args>
+        <SLM:user>1002:1002</SLM:user>
+        <SLM:stdout iomode="a">/tmp/ccg_ai.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

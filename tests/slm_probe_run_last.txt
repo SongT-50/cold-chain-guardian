@@ -1,0 +1,19 @@
+gate: /dev/coldchain/actuator ready (SCHED_FIFO 40, min_cycle 9s, sensor uid 0, operator uid 0, log /tmp/coldchain_gate.csv)
+--- processes started by SLM (name uid) ---
+  811039 tmp/ccg/gate                                                                              0 
+  811041 tmp/ccg/sensor_sim                                                                        0 
+  811042 tmp/ccg/control                                                                        1001 
+  811043 usr/bin/python3                                                                        1002 
+[kill] control pid=811042 and ai pid=811043 with SIGKILL; state before: temp=3.89 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
+slm: Component 'control' (pid 811042) terminated by uncaught signal 9
+slm: Component 'ai' (pid 811043) terminated by uncaught signal 9
+[after 4s] control pid=929824 (was 811042), ai pid=929826 (was 811043)
+state after: temp=4.56 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
+RESULT control restarted by SLM: YES
+RESULT ai restarted by SLM: YES
+--- gate decision round-trip (our software only) ---
+probe: n=2000 deadline=1000us met=1998/2000 median=75.7us p99=451.4us max=5918.1us
+cpuhog: 4 threads prio 9 for 25s
+(4 busy threads of simulated AI inference on all 4 cores, priority 9)
+probe: n=2000 deadline=1000us met=1998/2000 median=47.3us p99=166.9us max=2721.7us
+exit=0

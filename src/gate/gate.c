@@ -135,12 +135,27 @@ static const char *judge(uid_t uid, const char *act, int val) {
     return "R0_UNKNOWN_ACTUATOR";
 }
 
+/* strict parsing: a value must be exactly "0" or "1"; temperatures must be a full finite number in range */
+static int parse_bit(const char *s, int *out) {
+    if (!strcmp(s, "0")) { *out = 0; return 1; }
+    if (!strcmp(s, "1")) { *out = 1; return 1; }
+    return 0;
+}
+static int parse_temp(const char *s, double *out) {
+    char *end; errno = 0; double v = strtod(s, &end);
+    if (errno || end == s || *end != '\0' || !(v > -40.0 && v < 60.0)) return 0;
+    *out = v; return 1;
+}
+
 static int handle_line(pid_t pid, uid_t uid, char *line) {
     char a[16] = "", b[16] = "", c[16] = "", d[16] = "";
-    int n = sscanf(line, "%15s %15s %15s %15s", a, b, c, d);
-    if (n >= 3 && !strcmp(a, "SENSOR")) {
+    char extra[2] = "";
+    int n = sscanf(line, "%15s %15s %15s %15s %1s", a, b, c, d, extra);
+    for (const char *q = line; *q; q++) if ((unsigned char)*q < 0x20 && *q != '	') { G.rejected++; logline(pid, "?", "control-char", "REJECT", "R0_SYNTAX"); return EINVAL; }
+    if ((n == 3) && !strcmp(a, "SENSOR")) {
         if (uid != sensor_uid) { G.rejected++; logline(pid, "?", "SENSOR", "REJECT", "R8_NOT_SENSOR_UID"); return EACCES; }
-        double temp = atof(b); int door = atoi(c);
+        double temp; int door;
+        if (!parse_temp(b, &temp) || !parse_bit(c, &door)) { G.rejected++; logline(pid, "sensor", "SENSOR", "REJECT", "R0_SYNTAX"); return EINVAL; }
         time_t t = time(NULL);
         if (door && !G.door) G.door_open_since = t;
         if (!door) G.door_open_since = 0;
@@ -150,7 +165,8 @@ static int handle_line(pid_t pid, uid_t uid, char *line) {
         return EOK;
     }
     if (n == 4 && !strcmp(a, "PROPOSE")) {
-        int val = atoi(d);
+        int val;
+        if (!parse_bit(d, &val)) { G.rejected++; logline(pid, b, "bad-value", "REJECT", "R0_SYNTAX"); return EINVAL; }
         char cmd[40]; snprintf(cmd, sizeof cmd, "%s %d", c, val);
         if (!strcmp(b, "sensor") || !strcmp(b, "gate") || (!strcmp(b, "operator") && uid != operator_uid)) {
             G.rejected++; logline(pid, b, cmd, "REJECT", "R7_SPOOFED_LABEL"); return EACCES; }

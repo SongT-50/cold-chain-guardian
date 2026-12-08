@@ -1,0 +1,4 @@
+CONFORMANCE harmful=171 harmful_accepted=0  benign=405 benign_rejected=37
+FUZZ lines=1000 well_formed=44 accepted=24 malformed_accepted=0 gate_alive=True
+gate decisions logged: 1931
+exit=0
