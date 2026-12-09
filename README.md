@@ -61,7 +61,7 @@ A fridge warms over minutes, so the case is not speed. It is that the **safe pat
 - QNX SDP 8.0 (tested with patchset 8.0.6), target QEMU x86_64 (QSTI 0.5.0). Raspberry Pi 5: `-Vgcc_ntoaarch64le`.
 - Windows host: `build.bat` → `build/gate`, `build/hello`.
 - Run on target: `gate [-p prio] [-c min_cycle_s] [-s sensor_uid] [-o operator_uid] [-l logfile] [-u uid_after_attach] &`, or the whole set under SLM: `sh tests/slm_probe_run.sh`; deployed with the security policy (fresh boot): `sh tests/slm_secure_run.sh`. With the on-device LLM under SLM and the policy (llama.cpp installed, see `tests/llm_qemu.sh`): `sh tests/slm_llm_run.sh`.
-- Raspberry Pi 5 (QNX quick-start image): flash the micro:bit with `microbitlash.ps1 probe`, plug it into the Pi, wire per `docs/wiring.md`, then from the laptop `PI=<address> bash tests/pi_deploy.sh` (build first: `build.bat aarch64le`). `tests/pi_up.sh` checks python3 / rpi_gpio / the micro:bit serial device, pushes the policy and starts `config/pi/cold_chain_slm_pi.xml`; `SIM=1` = no micro:bit, `POLICY=0` = without the policy, `STOP=1` = stop.
+- Raspberry Pi 5 (QNX quick-start image): flash the micro:bit with `microbit/flash.ps1 probe`, plug it into the Pi, wire per `docs/wiring.md`, then from the laptop `PI=<address> bash tests/pi_deploy.sh` (build first: `build.bat aarch64le`). `tests/pi_up.sh` checks python3 / rpi_gpio / the micro:bit serial device, pushes the policy and starts `config/pi/cold_chain_slm_pi.xml`; `SIM=1` = no micro:bit, `POLICY=0` = without the policy, `STOP=1` = stop.
 
 ## Measurements (QNX 8.0 x86_64 in QEMU, synthetic fridge data — 2026-12-08)
 Only counts from our own software are reported (QNX Everywhere license §4.6(i)): no performance figures of QNX itself, no OS comparisons.
