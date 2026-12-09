@@ -9,11 +9,12 @@ type ai_t;          # forecaster / on-device LLM advisor (proposes)
 type operator_t;    # operator console (may clear alarms, still checked by the gate)
 type guest_t;       # any other typed process: no access to the gate
 type actuator_t;    # Raspberry Pi: mirrors the gate's state onto GPIO pins (reads only)
+type llm_t;         # the language-model engine (llama-server): may NOT connect to the gate
 type slm_t;         # System Launch and Monitor: starts each process with its type and uid
 
 # SLM: its own control path, and the right to start children with a type and a uid.
 allow_attach slm_t /dev/slm_ccg;
-allow slm_t self:ability { pathspace public_channel settypeid:gate_t,sensor_t,control_t,ai_t,operator_t,actuator_t spawn child_newapp spawn_setuid spawn_setgid setuid setgid signal priority wait session pgrp xprocess_query rlimit };
+allow slm_t self:ability { pathspace public_channel settypeid:gate_t,sensor_t,control_t,ai_t,operator_t,actuator_t,llm_t spawn child_newapp spawn_setuid spawn_setgid setuid setgid signal priority wait session pgrp xprocess_query rlimit };
 allow slm_t gate_t:channel connect;     # waits for /dev/coldchain/actuator to appear
 
 # Only the gate may attach the actuator path.
@@ -41,3 +42,8 @@ ability network/jailroot;
 allow ai_t       self:ability { nonroot iofunc/exec };
 allow operator_t self:ability { nonroot iofunc/exec network/jailroot };
 allow actuator_t self:ability { iofunc/exec };   # runs as root (GPIO); python modules
+# The LLM engine serves HTTP on localhost only to the advisor; it has no rule to connect to the gate,
+# so even a fully compromised model server cannot propose anything. Only ai_t (the advisor) can.
+allow llm_t      self:ability { nonroot iofunc/exec network/jailroot };
+allow llm_t      self:ability { setuid setgid };   # root only: lets the test start a process as llm_t and drop to its uid
+allow ai_t       self:ability { nonroot network/jailroot };   # the advisor talks to llama-server over localhost
