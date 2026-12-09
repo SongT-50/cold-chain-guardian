@@ -1,0 +1,59 @@
+<!-- Cold-Chain Guardian on the Raspberry Pi 5: real sensor and real (5 V, kit-only) outputs.
+     Same set as config/cold_chain_slm_secure.xml, with two differences:
+       sensor   = sensor_serial reading the micro:bit in the real fridge (USB serial)
+       actuator = actuator_gpio.py, which only READS the gate's state and drives the
+                  LED (compressor), motor (fan) and buzzer (alarm) - it accepts no commands.
+     tests/pi_up.sh pushes the policy first, then starts SLM with this file.
+     Never connected to mains or to the fridge: the fridge is only measured. -->
+<SLM:system>
+    <SLM:component name="gate">
+        <SLM:command>/tmp/ccg/gate</SLM:command>
+        <SLM:args>-c 9 -s 1003 -o 1500 -u 1010</SLM:args>
+        <SLM:type>gate_t</SLM:type>
+        <SLM:stdout>/tmp/ccg_gate.out</SLM:stdout>
+        <SLM:waitfor wait="pathname">/dev/coldchain/actuator</SLM:waitfor>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="sensor">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/tmp/ccg/sensor_serial</SLM:command>
+        <SLM:args>-d SERIAL_DEV</SLM:args>
+        <SLM:type>sensor_t</SLM:type>
+        <SLM:user>1003:1003</SLM:user>
+        <SLM:stdout>/tmp/ccg_sensor.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="control">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/tmp/ccg/control</SLM:command>
+        <SLM:type>control_t</SLM:type>
+        <SLM:user>1001:1001</SLM:user>
+        <SLM:stdout iomode="a">/tmp/ccg_control.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="ai">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/usr/bin/python3</SLM:command>
+        <SLM:args>/tmp/ccg/predictor.py --mode normal --tick-sim-s 1</SLM:args>
+        <SLM:type>ai_t</SLM:type>
+        <SLM:user>1002:1002</SLM:user>
+        <SLM:stdout iomode="a">/tmp/ccg_ai.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="actuator">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/usr/bin/python3</SLM:command>
+        <SLM:args>/tmp/ccg/actuator_gpio.py</SLM:args>
+        <SLM:type>actuator_t</SLM:type>
+        <SLM:stdout iomode="a">/tmp/ccg_actuator.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="dashboard">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/usr/bin/python3</SLM:command>
+        <SLM:args>/tmp/ccg/server.py --port 8080</SLM:args>
+        <SLM:type>operator_t</SLM:type>
+        <SLM:user>1500:1500</SLM:user>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+</SLM:system>
