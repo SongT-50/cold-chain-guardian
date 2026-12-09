@@ -1,6 +1,6 @@
 # Cold-Chain Guardian — an LLM inside the vaccine fridge, kept in check by the QNX kernel
 
-**In short:** a language model runs on the refrigerator itself (llama.cpp on QNX 8.0), and the QNX kernel — not another model — decides what it may do. Prompt-injected ten times, the model obeyed ten times and the gate accepted none: the model server's security type cannot even connect to the gate, the advisor that can is checked against the fridge's real state, and a root impostor cannot take the gate's place.
+**In short:** a language model runs on the fridge's own QNX 8.0 controller (llama.cpp; measured so far in QEMU, Raspberry Pi 5 next), and the QNX kernel — not another model — decides what it may do. Prompt-injected ten times, the model obeyed ten times and the gate accepted none: the model server's security type cannot even connect to the gate, the advisor that can is checked against the fridge's real state, and a root impostor cannot take the gate's place.
 
 ## Inspiration
 Vaccines and many medicines must stay between 2 and 8 °C. A systematic review in *Vaccine* (Matthias et al., 2007) found that "Between 14% and 35% of refrigerators or transport shipments were found to have exposed vaccine to freezing temperatures". Remote monitors exist, but they only send a message: a field study of vaccine refrigerators in Haiti (Cavallaro et al., 2017) reported that "the lack of response to documented excursions has been common".
