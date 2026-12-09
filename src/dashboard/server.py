@@ -5,6 +5,7 @@ Runs under the OPERATOR uid: the gate lets only that uid clear an alarm.
 Serves one page (English) + a small JSON API:
   GET  /api/state   -> actuator state from /dev/coldchain/actuator
   GET  /api/log     -> last gate decisions (HACCP-style CSV, parsed)
+  GET  /api/llm     -> last on-device LLM proposals (what it read, what it said, the gate's decision)
   POST /api/clear   -> PROPOSE operator ALARM 0   (gate still checks temp is in band)
   POST /api/door?v=0|1, /api/fault?v=0.15|1.0 -> demo controls (synthetic sensor only)
 Operator actions (clear alarm, demo controls) need the operator token: a random value
@@ -12,7 +13,7 @@ the server writes to ~/.ccg_operator_token (readable by the operator account onl
 prints once at start. Reading state is open; changing anything is not.
 Usage: server.py [--port 8080]
 """
-import argparse, json, os, time, secrets, hmac
+import argparse, json, os, time, secrets, hmac, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -35,6 +36,21 @@ def read_log(n=40):
         if len(p) < 7 or p[4] == "SENSOR": continue
         out.append({"t": float(p[0]), "src": p[2], "cmd": p[3], "verdict": p[4], "rule": p[5], "temp": p[6].split("=")[-1]})
     return out[-n:]
+
+LLM_OUT = "/tmp/ccg/llm.jsonl"
+
+def read_llm(n=8):
+    """Last LLM advisor records, each joined with the gate's own log line (rule) for that proposal."""
+    try:
+        with open(LLM_OUT) as f: recs = [json.loads(l) for l in f.readlines()[-n:] if l.strip()]
+    except (OSError, ValueError): return []
+    gate = [e for e in read_log(400) if e["src"] == "llm"]
+    for r in recs:
+        r["rule"] = r["decision"] = "-"
+        if r["llm"].get("action") == "NONE": r["decision"] = "no proposal"; continue
+        near = [e for e in gate if abs(e["t"] - r["t"]) < 3]
+        if near: e = min(near, key=lambda e: abs(e["t"] - r["t"])); r["decision"], r["rule"] = e["verdict"], e["rule"]
+    return recs
 
 def propose(line):
     try:
@@ -68,10 +84,9 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/": return self.send(200, PAGE, "text/html; charset=utf-8")
         if u.path == "/api/state":
-            st = read_state()
-            if st: HIST.append((time.time(), st["temp"])); del HIST[:-600]
-            return self.send(200, json.dumps({"state": st, "hist": HIST[-300:]}))
+            return self.send(200, json.dumps({"state": read_state(), "hist": HIST[-450:]}))
         if u.path == "/api/log": return self.send(200, json.dumps(read_log()))
+        if u.path == "/api/llm": return self.send(200, json.dumps(read_llm()))
         self.send(404, "{}")
     def do_POST(self):
         u = urlparse(self.path); q = parse_qs(u.query)
@@ -91,4 +106,10 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=8080); a = ap.parse_args()
     write_token()
+    def sample():   # temperature history for the chart, independent of whether a browser is open
+        while True:
+            st = read_state()
+            if st: HIST.append((time.time(), st["temp"])); del HIST[:-900]
+            time.sleep(2)
+    threading.Thread(target=sample, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", a.port), H).serve_forever()

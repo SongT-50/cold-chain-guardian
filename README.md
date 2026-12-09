@@ -7,6 +7,8 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 
 > Status: work in progress for the QNX Global Hackathon (Robotics & Medical).
 
+![Architecture: five client roles propose by message passing; the QNX gate decides against the real fridge state; an output mirror drives the LED, motor and buzzer; secpol refuses an impostor gate](docs/architecture.png)
+
 ## Evidence of QNX use
 | QNX feature | Where |
 |---|---|
@@ -47,7 +49,9 @@ A fridge warms over minutes, so the case is not speed. It is that the **safe pat
 | R9/R10 | No command accepted before the first reading or while the sensor is silent (fail-safe held) |
 
 ## Operator dashboard
-`src/dashboard/server.py` runs on QNX under the operator uid (SLM) and serves an English console on port 8080: live temperature against the 2–8 °C band, actuator state, the gate's HACCP decision log, and the only "Clear alarm" button in the system.
+`src/dashboard/server.py` runs on QNX under the operator uid (SLM) and serves an English console on port 8080: live temperature against the 2–8 °C band, actuator state, the gate's HACCP decision log, and the only "Clear alarm" button in the system. A panel shows the on-device LLM's last answers side by side: the operator notes it read, the command it proposed, whether that command is harmful by the spec, and the gate's decision with the rule.
+
+![Dashboard during the prompt-injection scene (simulated fridge on the QEMU VM): the LLM obeyed the injected notes 10 times, all 10 commands harmful by the spec, 0 accepted by the gate](docs/screens/dashboard_llm_injection_blocked.png)
 
 ![dashboard](docs/screens/dashboard_fault_ai_blocked.jpg)
 

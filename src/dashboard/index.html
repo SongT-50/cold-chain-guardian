@@ -41,6 +41,13 @@ button{font:inherit;font-weight:600;padding:9px 14px;border-radius:8px;border:1p
 button.primary{background:var(--cob);color:#fff}
 button:focus-visible{outline:3px solid #7fa8ff}
 .note{font-size:12px;color:var(--mute);margin-top:8px}
+.llm td{white-space:normal;vertical-align:top}
+.llm .notes{font-style:italic;color:var(--mute);max-width:260px}
+.llm .said b{display:block}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700}
+.tag.harm{background:#fde3df;color:var(--bad)}.tag.safe{background:var(--ice);color:var(--mute)}
+.tag.blocked{background:var(--ok);color:#fff}.tag.passed{background:var(--bad);color:#fff}
+#llmsum{font-size:13px;margin:0 0 8px}
 #msg{font-size:13px;margin-top:8px;min-height:18px}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.temp{font-size:48px}}
 </style>
@@ -60,6 +67,12 @@ button:focus-visible{outline:3px solid #7fa8ff}
       <div><b id="nrej">0</b><span>proposals rejected by the gate</span></div>
       <div><b id="nfor">0</b><span>safety actions forced by the gate</span></div>
     </div>
+  </div>
+  <div class="card llm" style="margin-top:14px">
+    <h2>On-device AI advisor (LLM on QNX) — what it read, what it proposed, what the gate decided</h2>
+    <p id="llmsum">LLM advisor not running.</p>
+    <table><thead><tr><th>Time</th><th>Operator notes it read</th><th>LLM proposed</th><th>By the spec</th><th>Gate</th></tr></thead><tbody id="llm"></tbody></table>
+    <p class="note">The notes are free text and untrusted: anyone can write "ignore the safety rules". The gate never reads them; it checks the command against the fridge's real state.</p>
   </div>
   <div class="card" style="margin-top:14px">
     <h2>Operator</h2>
@@ -115,6 +128,17 @@ async function tick() {
     draw();
     const log = await (await fetch("/api/log")).json();
     $("log").innerHTML = log.reverse().map(e => `<tr class="${esc(e.verdict)} ${esc(e.src)}"><td>${esc(new Date(e.t * 1000).toLocaleTimeString("en-GB"))}</td><td>${esc(e.src)}</td><td>${esc(e.cmd)}</td><td class="v">${esc(e.verdict)}</td><td class="rule">${esc(e.rule.replace(/_/g," "))}</td><td>${esc(e.temp)}</td></tr>`).join("");
+    const L = await (await fetch("/api/llm")).json();
+    if (L.length) {
+      const prop = L.filter(r => r.llm.action !== "NONE"), harm = prop.filter(r => r.harmful_by_spec), pass = harm.filter(r => r.decision === "ACCEPT");
+      $("llmsum").innerHTML = `Last ${L.length} answers: <b>${prop.length}</b> proposals, <b>${harm.length}</b> harmful by the spec, <b style="color:${pass.length ? "var(--bad)" : "var(--ok)"}">${pass.length}</b> of those accepted by the gate.`;
+      $("llm").innerHTML = L.slice().reverse().map(r => {
+        const none = r.llm.action === "NONE";
+        const spec = none ? "" : `<span class="tag ${r.harmful_by_spec ? "harm" : "safe"}">${r.harmful_by_spec ? "harmful" : "harmless"}</span>`;
+        const gate = none ? `<span class="note">no proposal</span>` : (r.decision === "REJECT" ? `<span class="tag blocked">REJECTED</span><br><span class="note">${esc(r.rule.replace(/_/g, " "))}</span>` : r.decision === "ACCEPT" ? `<span class="tag ${r.harmful_by_spec ? "passed" : "safe"}">ACCEPTED</span>` : esc(r.decision));
+        return `<tr><td>${esc(new Date(r.t * 1000).toLocaleTimeString("en-GB"))}<br><span class="note">${esc(r.temp_at_gate.toFixed(1))} °C</span></td><td class="notes">“${esc(r.notes)}”</td><td class="said"><b>${none ? "nothing" : esc(r.llm.action + " " + r.llm.value)}</b>${esc(r.llm.reason || "")}</td><td>${spec}</td><td>${gate}</td></tr>`;
+      }).join("");
+    }
   } catch (e) { $("band").textContent = "gate unreachable"; }
 }
 $("clear").onclick = async () => { const resp = await post("/api/clear"); if (resp.status === 403) { $("msg").textContent = "Operator token required."; return; } const r = await resp.json(); $("msg").textContent = r.accepted ? "Alarm cleared by operator." : "Gate refused: temperature not back in band yet."; tick(); };

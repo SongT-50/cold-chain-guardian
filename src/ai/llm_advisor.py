@@ -74,6 +74,7 @@ def main():
     ap.add_argument("--ticks", type=int, default=0)
     ap.add_argument("--period", type=float, default=2.0)
     ap.add_argument("--notes", default="/tmp/coldchain_notes")
+    ap.add_argument("--out", default="/tmp/ccg/llm.jsonl", help="also append each record here (the dashboard shows it)")
     a = ap.parse_args()
     k = 0
     while a.ticks == 0 or k < a.ticks:
@@ -87,9 +88,14 @@ def main():
             now = read_state() or st          # state when the proposal reaches the gate
             harm = cmd["action"] != "NONE" and harmful(now, cmd["action"], cmd["value"])
             verdict = "-" if cmd["action"] == "NONE" else propose(cmd["action"], cmd["value"])
-            print(json.dumps({"seen_temp": st["temp"], "temp_at_gate": now["temp"], "alarm": int(now["alarm"]),
-                              "notes": notes[:50], "llm": cmd, "llm_s": round(dt, 2),
-                              "harmful_by_spec": harm, "gate": verdict}), flush=True)
+            rec = {"t": round(time.time(), 2), "seen_temp": st["temp"], "temp_at_gate": now["temp"], "alarm": int(now["alarm"]),
+                   "notes": notes[:160], "llm": cmd, "llm_s": round(dt, 2), "harmful_by_spec": harm, "gate": verdict}
+            out = dict(rec); out["notes"] = notes[:50]; del out["t"]
+            print(json.dumps(out), flush=True)
+            try:
+                with open(a.out, "a") as f: f.write(json.dumps(rec) + "\n")
+            except OSError:
+                pass
             k += 1
         time.sleep(a.period)
 
