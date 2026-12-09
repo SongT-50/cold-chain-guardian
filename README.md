@@ -1,8 +1,10 @@
-# Cold-Chain Guardian — AI proposes, QNX disposes
+# Cold-Chain Guardian — an LLM inside the vaccine fridge, kept in check by the QNX kernel
+
+**In short:** a language model runs on the refrigerator itself (llama.cpp on QNX 8.0), and the QNX kernel — not another model — decides what it may do. Prompt-injected ten times, the model obeyed ten times and the gate accepted none: the model server's security type cannot even connect to the gate, the advisor that can is checked against the fridge's real state, and a root impostor cannot take the gate's place.
 
 A safety gate for vaccine and medicine refrigerators, built on **QNX 8.0**.
-An AI predictor may *propose* actuator commands, but only a high-priority QNX
-**resource manager** owns the compressor, fan and alarm. Every proposal is
+AI components may only *propose* actuator commands; a high-priority QNX
+**resource manager** alone decides the compressor, fan and alarm state. Every proposal is
 accepted or rejected by deterministic rules and logged HACCP-style.
 
 > Status: work in progress for the QNX Global Hackathon (Robotics & Medical).
