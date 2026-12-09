@@ -1,0 +1,17 @@
+<SLM:system>
+    <SLM:component name="demo_dev">
+        <SLM:command>/data/sandbox/demo_dev</SLM:command>
+        <SLM:type>demo_t</SLM:type>
+        <SLM:stdout>/data/sandbox/demo_dev.out</SLM:stdout>
+        <SLM:waitfor wait="pathname">/dev/demo/actuator</SLM:waitfor>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="llm">
+        <SLM:command>/bin/sh</SLM:command>
+        <SLM:args>/data/sandbox/llm_serve.sh</SLM:args>
+        <SLM:type>llm_t</SLM:type>
+        <SLM:user>1005:1005</SLM:user>
+        <SLM:stdout>/data/sandbox/llm.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

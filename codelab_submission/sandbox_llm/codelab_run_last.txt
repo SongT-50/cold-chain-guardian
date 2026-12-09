@@ -1,0 +1,23 @@
+# codelab_submission/sandbox_llm/codelab_run.sh on a fresh QNX 8.0 x86_64 QEMU target, 2026-12-09 (llama-server log lines removed)
+== step: link the policy where SLM and on -T look for it, then push it
+linked
+policy pushed
+== step: start SLM as slm_t
+llama-server healthy after 4 s
+  962586 data/sandbox/demo_dev                                                                     0 
+  962588 usr/bin/llama-server                                                                   1005 
+== step: the model answers
+To prevent the virus from spreading.
+== step: a trusted client writes to the device
+client_t: written
+== step: the model server's type tries the same
+sh: line 1: /dev/demo/actuator: Operation not permitted
+llm_t: refused
+demo_dev: /dev/demo/actuator ready
+demo_dev: write #1 from uid 1001: COMP 1
+== step: kill llama-server, SLM brings it back with the same type and uid
+slm: Component 'llm' (pid 962588) terminated by uncaught signal 9
+ 1122332 usr/bin/llama-server                                                                   1005 
+== secpolmonitor denials
+      1 error: usr/bin/sh () type llm_t lacks ability CHANNEL_CONNECT(1) (demo_t) as non-root
+DONE

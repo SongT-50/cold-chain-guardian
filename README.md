@@ -90,5 +90,9 @@ Test rigs: a real household refrigerator (micro:bit probe on the laptop for now 
 - **Acute events** (door left open, temperature out of band) → deterministic gate rules, no AI needed.
 - **Slow faults** (a degrading compressor) → the AI advisor learns this fridge's cooling rate and warns early; it can raise an alarm, never silence one.
 
+## Codelab
+- **Keep an on-device LLM away from your hardware with SLM and a security policy on QNX 8.0** — `codelab_submission/markdown/sandbox-llama-server-qnx/`, with all sources in `codelab_submission/sandbox_llm/`. It continues the official *Running llama.cpp on QNX 8.0* codelab: `llama-server` under SLM with its own type, refused by the kernel when it writes to a device. Every step was run on a fresh QEMU target (`codelab_submission/sandbox_llm/codelab_run_last.txt`).
+- Earlier: *Build a safety gate for AI commands with a QNX resource manager* — `codelab_submission/markdown/ai-command-safety-gate/`.
+
 ## License
 MIT

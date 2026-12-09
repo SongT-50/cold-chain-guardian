@@ -1,0 +1,20 @@
+# sandbox.pol - keep an on-device LLM server away from the hardware
+type demo_t;     # the device driver (resource manager) that owns /dev/demo/actuator
+type client_t;   # a trusted client that may command the device
+type llm_t;      # llama-server: may serve HTTP on localhost, may NOT reach the device
+type slm_t;      # SLM: starts each process with its type and uid
+
+ability iofunc/exec;        # custom abilities used by the system's resource managers
+ability network/jailroot;   # (declare them so rules can grant them)
+
+allow_attach demo_t /dev/demo/actuator;
+allow demo_t self:ability { pathspace public_channel };
+allow client_t demo_t:channel connect;
+
+allow llm_t self:ability { nonroot iofunc/exec network/jailroot };
+allow llm_t self:ability { setuid setgid };      # root only: used by the test step below
+allow client_t self:ability { setuid setgid };   # root only: used by the test step below
+
+allow_attach slm_t /dev/slm_demo;
+allow slm_t self:ability { pathspace public_channel settypeid:demo_t,llm_t spawn child_newapp spawn_setuid spawn_setgid setuid setgid signal priority wait session pgrp xprocess_query rlimit };
+allow slm_t demo_t:channel connect;   # SLM waits for /dev/demo/actuator to appear
