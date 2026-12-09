@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Segoe UI, system-ui, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1446a0"/></marker>
+  </defs>
+  <rect width="1600" height="900" fill="#ffffff"/>
+  <text x="40" y="56" font-size="32" font-weight="700" fill="#0f172a">Where it goes: a retrofit gate box for a clinic vaccine refrigerator</text>
+  <text x="40" y="88" font-size="18" fill="#5b6577">Product design, not built yet. Green ticks mark what our prototype already measured; the prototype never touches mains power.</text>
+
+  <!-- existing fridge -->
+  <rect x="40" y="120" width="430" height="500" rx="16" fill="#f3f6fb" stroke="#d7deea" stroke-width="2"/>
+  <text x="62" y="158" font-size="20" font-weight="700" fill="#0f172a">Existing vaccine refrigerator</text>
+  <g font-size="16" fill="#0f172a">
+    <rect x="62" y="180" width="386" height="70" rx="10" fill="#fff" stroke="#d7deea"/>
+    <text x="80" y="210" font-weight="700">Built-in thermostat / controller</text>
+    <text x="80" y="234" fill="#5b6577">keeps working; its output now goes via the box</text>
+    <rect x="62" y="270" width="386" height="70" rx="10" fill="#fff" stroke="#d7deea"/>
+    <text x="80" y="300" font-weight="700">Compressor contactor and alarm</text>
+    <text x="80" y="324" fill="#5b6577">switched by a certified relay stage</text>
+    <rect x="62" y="360" width="386" height="70" rx="10" fill="#fff" stroke="#d7deea"/>
+    <text x="80" y="390" font-weight="700">Existing data logger</text>
+    <text x="80" y="414" fill="#5b6577">still records and alerts, as the CDC requires</text>
+    <rect x="62" y="450" width="386" height="148" rx="10" fill="#e3eeff"/>
+    <text x="80" y="480" font-weight="700">Added inside the cabinet</text>
+    <text x="80" y="506">• buffered probe in a glycol bottle,</text>
+    <text x="96" y="528">among the vaccines</text>
+    <text x="80" y="554">• door switch</text>
+    <text x="80" y="580" fill="#127a4a">✓ prototype: micro:bit probe + door light</text>
+  </g>
+
+  <!-- arrows -->
+  <path d="M470,215 L586,300" stroke="#1446a0" stroke-width="3" fill="none" marker-end="url(#a)"/>
+  <path d="M586,360 L474,305" stroke="#1446a0" stroke-width="3" fill="none" marker-end="url(#a)"/>
+  <path d="M470,524 L586,420" stroke="#1446a0" stroke-width="3" fill="none" marker-end="url(#a)"/>
+  <text x="500" y="226" font-size="14" fill="#5b6577">proposes</text>
+  <text x="504" y="364" font-size="14" fill="#5b6577">decides</text>
+  <text x="532" y="512" font-size="14" fill="#5b6577">measures</text>
+
+  <!-- gate box -->
+  <rect x="590" y="120" width="460" height="500" rx="16" fill="#1446a0"/>
+  <text x="614" y="160" font-size="24" font-weight="700" fill="#fff">Gate box (QNX 8.0 board)</text>
+  <g font-size="16.5" fill="#fff">
+    <text x="614" y="200">• the gate: decides compressor, fan, alarm</text>
+    <text x="614" y="230">• thermostat output arrives as a proposal</text>
+    <text x="614" y="260">• forecaster and LLM advisor on the box,</text>
+    <text x="632" y="284">no cloud needed</text>
+    <text x="614" y="314">• security policy, SLM, hash-chained log</text>
+    <text x="614" y="344">• operator console on a tablet (local Wi-Fi)</text>
+  </g>
+  <rect x="614" y="372" width="412" height="226" rx="12" fill="#0d3378"/>
+  <text x="634" y="402" font-size="17" font-weight="700" fill="#fff">When something fails</text>
+  <g font-size="15.5" fill="#dce7ff">
+    <text x="634" y="432">Sensor silent 5 s → cooling on + alarm  <tspan fill="#7ee2a8">✓ measured</tspan></text>
+    <text x="634" y="460">AI or LLM crashes → nothing moves,</text>
+    <text x="652" y="482">SLM restarts it  <tspan fill="#7ee2a8">✓ measured</tspan></text>
+    <text x="634" y="510">Network gone → keeps deciding on the box</text>
+    <text x="634" y="538">Box loses power → normally-closed bypass</text>
+    <text x="652" y="560">returns control to the fridge's own</text>
+    <text x="652" y="582">thermostat (design)</text>
+  </g>
+
+  <!-- right column: cost and path -->
+  <rect x="1090" y="120" width="470" height="236" rx="16" fill="#fff1ef" stroke="#c62a17" stroke-width="2"/>
+  <text x="1112" y="158" font-size="20" font-weight="700" fill="#c62a17">What one bad night costs</text>
+  <g font-size="16.5" fill="#0f172a">
+    <text x="1112" y="194">One 10-pack of Gardasil 9:</text>
+    <text x="1112" y="226" font-size="30" font-weight="700">US$3,520.74</text>
+    <text x="1112" y="256" fill="#5b6577">private-sector price, $352.074 a dose</text>
+    <text x="1112" y="278" fill="#5b6577">(CDC Vaccine Price List, 1 Dec 2026)</text>
+    <text x="1112" y="314">Our prototype parts: about US$190</text>
+    <text x="1112" y="338" fill="#5b6577">(Raspberry Pi 5 build, ₩275,830)</text>
+  </g>
+  <rect x="1090" y="380" width="470" height="240" rx="16" fill="#e3eeff"/>
+  <text x="1112" y="418" font-size="20" font-weight="700" fill="#0f172a">Path to a product</text>
+  <g font-size="16" fill="#0f172a">
+    <text x="1112" y="452">• Who: ~37,000 providers enrolled in the</text>
+    <text x="1130" y="474">US Vaccines for Children program</text>
+    <text x="1112" y="504">• Refrigerators: WHO PQS category E003</text>
+    <text x="1112" y="534">• Software: IEC 62304; QNX states QNX OS</text>
+    <text x="1130" y="556">for Safety is certified to Class C</text>
+    <text x="1112" y="586">• Next: pilot on one pharmacy fridge,</text>
+    <text x="1130" y="608">logger and gate side by side</text>
+  </g>
+
+  <rect x="40" y="652" width="1520" height="208" rx="14" fill="#f3f6fb" stroke="#d7deea" stroke-width="2"/>
+  <text x="64" y="690" font-size="19" font-weight="700" fill="#0f172a">Why a box, not a new fridge</text>
+  <g font-size="16.5" fill="#0f172a">
+    <text x="64" y="726">• Clinics already own refrigerators and loggers. The box adds the one thing they lack: something that acts when the temperature leaves 2–8 °C,</text>
+    <text x="82" y="750">and refuses commands — from people, scripts or AI — that would make it worse.</text>
+    <text x="64" y="784">• It is designed to fail toward the fridge's original behaviour, so that adding it does not leave a fridge worse off than before.</text>
+    <text x="64" y="818">• The safety logic is a small C resource manager with a written rule set, so it can be reviewed and certified apart from the AI parts.</text>
+  </g>
+</svg>
