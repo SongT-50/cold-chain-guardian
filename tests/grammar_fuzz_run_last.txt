@@ -1,0 +1,5 @@
+# tests/grammar_fuzz_run.sh on QNX 8.0 (QEMU x86_64), fresh boot, 2026-12-09, N=10000, seed 11
+GRAMMAR_FUZZ cases=10000 strictly_well_formed=5210 state_changes=953 harmful_changes=0 changes_not_matching_the_line=0 changes_from_lines_with_NUL=21 gate_alive=True seconds=230
+gate log lines: 14304
+OK - 14304 lines, chain intact, head 7d020c3aad5ae1b8…
+# changes_from_lines_with_NUL: the gate reads a line up to a NUL byte; in all 21 cases the change matched the text before the NUL.
