@@ -1,0 +1,52 @@
+<!-- Cold-Chain Guardian, deployed configuration: SLM + security policy.
+     The boot script pushes the policy first (secpolpush); SLM reads type names from
+     /proc/boot/secpol.bin (on the Pi the policy is built into the boot image).
+     SLM starts every process with its security type (SLM:type) and its own uid (SLM:user).
+     The gate starts as gate_t - the only type allowed to attach /dev/coldchain/actuator -
+     attaches, then drops root to uid 1010 (-u). No process in the set runs as root
+     afterwards, and an impostor cannot take the path even as root.
+     SLM restarts any component that dies abnormally, with the same type and uid. -->
+<SLM:system>
+    <SLM:component name="gate">
+        <SLM:command>/tmp/ccg/gate</SLM:command>
+        <SLM:args>-c 9 -s 1003 -o 1500 -u 1010</SLM:args>
+        <SLM:type>gate_t</SLM:type>
+        <SLM:stdout>/tmp/ccg_gate.out</SLM:stdout>
+        <SLM:waitfor wait="pathname">/dev/coldchain/actuator</SLM:waitfor>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="sensor">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/tmp/ccg/sensor_sim</SLM:command>
+        <SLM:args>-t 4.5 -x 20</SLM:args>
+        <SLM:type>sensor_t</SLM:type>
+        <SLM:user>1003:1003</SLM:user>
+        <SLM:stdout>/tmp/ccg_sensor.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="control">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/tmp/ccg/control</SLM:command>
+        <SLM:type>control_t</SLM:type>
+        <SLM:user>1001:1001</SLM:user>
+        <SLM:stdout iomode="a">/tmp/ccg_control.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="ai">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/usr/bin/python3</SLM:command>
+        <SLM:args>/tmp/ccg/predictor.py --mode normal --tick-sim-s 20</SLM:args>
+        <SLM:type>ai_t</SLM:type>
+        <SLM:user>1002:1002</SLM:user>
+        <SLM:stdout iomode="a">/tmp/ccg_ai.out</SLM:stdout>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="dashboard">
+        <SLM:depend>gate</SLM:depend>
+        <SLM:command>/usr/bin/python3</SLM:command>
+        <SLM:args>/tmp/ccg/server.py --port 8080</SLM:args>
+        <SLM:type>operator_t</SLM:type>
+        <SLM:user>1500:1500</SLM:user>
+        <SLM:repair>restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

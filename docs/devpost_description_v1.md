@@ -26,7 +26,7 @@ Acute events (door left open, out of band) are handled by deterministic gate rul
 | **Watchdog** on a QNX timer pulse: silent sensor → fail-safe without any client | `src/gate/gate.c` `watchdog_pulse()` |
 | **On-device LLM**: `llama.cpp` / `llama-server` from the QNX package repo (`apk add`), CPU backend | `src/ai/llm_advisor.py`, `tests/llm_qemu.sh` |
 | **Security policy** (`secpol`): only the gate's type may attach the actuator path, only named roles may connect — a root impostor is refused | `config/secpol/coldchain.pol`, `tests/secpol_run_last.txt` |
-| **SLM** launches every component and restarts it on abnormal exit; the controller, AI and dashboard each run under their own uid | `config/cold_chain_slm.xml` |
+| **SLM** launches every component **with its security type and its own uid** (`SLM:type`, `SLM:user`) and restarts it on abnormal exit; the gate drops root after attaching | `config/cold_chain_slm_secure.xml` |
 | Real sensor over USB serial (`devc-serusb`) from a micro:bit inside a real fridge — Raspberry Pi 5 run in progress | `src/sensor/sensor_serial.c`, `microbit/` |
 | GPIO outputs for Raspberry Pi via QNX `rpi_gpio` (compressor / fan / alarm indicators) — Raspberry Pi 5 run in progress | `src/actuator/actuator_gpio.py`, `docs/wiring.md` |
 
@@ -35,9 +35,9 @@ Design lineage: this is the Simplex architecture (Sha, IEEE Software 2001) appli
 ## Why QNX — and why real-time, for a fridge?
 A fridge warms over minutes, so the case is not speed. It is that the **safe path must exist no matter what the AI does** — and that needs an operating system where isolation, identity and priority are enforced by the kernel, not by the application's good manners.
 
-1. **The safety owner is a separate process that cannot be impersonated.** The gate is a QNX resource manager; every other component talks to it only by message passing. Without a policy, a compromised root process *can* attach the same path and pose as the gate — we demonstrate it. With our **security policy** (`secpol`) only type `gate_t` may attach `/dev/coldchain/actuator`, only the four named client roles may connect to it, and the impostor is refused even as root (`tests/secpol_run_last.txt`).
+1. **The safety owner is a separate process that cannot be impersonated.** The gate is a QNX resource manager; every other component talks to it only by message passing. Without a policy, a compromised root process *can* attach the same path and pose as the gate — we demonstrate it. With our **security policy** (`secpol`) only type `gate_t` may attach `/dev/coldchain/actuator`, only the four named client roles may connect to it, and the impostor is refused even as root (`tests/secpol_run_last.txt`). In the deployed configuration SLM starts every process with its type and uid (`SLM:type`) and the gate drops root right after attaching, so nothing in the set runs as root; a security monitor over the whole run logs no denial except the impostor's (`tests/slm_secure_run_last.txt`).
 2. **Who is asking is answered by the kernel.** The gate takes each client's uid from `ConnectClientInfo`; the policy adds the client's *type*. An LLM that writes "I am the operator" gains nothing.
-3. **A busy or hung AI cannot starve the safety path.** The gate runs `SCHED_FIFO` on a fixed-priority channel and owns a 1 Hz timer-pulse watchdog. With four threads of simulated inference on all four cores, 1997 of 2000 gate decisions still returned within 1 ms, and a silent sensor still forces the fail-safe within seconds — no client needs to be alive for that.
+3. **A busy or hung AI cannot starve the safety path.** The gate runs `SCHED_FIFO` on a fixed-priority channel and owns a 1 Hz timer-pulse watchdog. With four threads of simulated inference spinning on all four cores at priority 35 — the most aggressive setting just under the safety path — a sensor-class client still woke on time (at most 1.3 ms late; 2.0 ms when idle) and every gate decision returned within 1 ms (1500/1500). The negative control shows what does the protecting: misconfigure the AI at 45, above the gate, and the same client stalls for 7.0 s (`tests/starve_run_last.txt`). And a silent sensor still forces the fail-safe within seconds — no client needs to be alive for that.
 4. **Components die; the system does not.** SLM restarts killed clients within 4 s and the actuator state does not move, because it never belonged to them.
 5. **An AI on the device, not in the cloud.** The LLM runs on QNX itself (`llama.cpp` from the QNX package repository), so the device keeps deciding when the network is gone — and stays inside the same kernel-enforced boundaries.
 
@@ -53,7 +53,8 @@ A fridge warms over minutes, so the case is not speed. It is that the **safe pat
 | Impostor gate: a root process attaches the gate's path and answers "all fine" | **without policy: it takes over**; **with our secpol: refused even as root**; unknown roles cannot open the gate |
 | Sensor killed | gate watchdog forces fail-safe, AI refused (`R10_SENSOR_STALE`) |
 | SIGKILL controller + AI under SLM | **both restarted within 4 s, actuator state unchanged**; every client under its own uid |
-| Gate decision round-trip, 2,000 proposals, 1 ms deadline | **1999/2000** idle, **1997/2000** with 4 cores busy (QEMU on a laptop) |
+| Deployed configuration: policy pushed, then SLM starts every process with its type and uid | **gate runs as uid 1010 after attaching — no process runs as root**; impostor refused; controller + AI SIGKILLed → restarted with the same type and uid; dashboard up; security monitor: only the impostor denied |
+| Starvation: 4 busy threads of simulated inference on all 4 cores at priority 9, then 35 (just under the safety path), then 45 (misconfigured, above the gate); sensor-class client at 38 | **9 and 35: no change from idle** — client woke at most 1.4 ms late (2.0 ms when idle), 1498–1500 of 1500 gate decisions within 1 ms. **45: the client stalls 7.0 s** — priority, enforced by the kernel, is the guarantee (QEMU on a laptop) |
 | AI early warning, offline evaluation, 6 scenarios × 20 runs | **0 false warnings in 120 runs**; severe compressor fault (15 %) **warned 20/20, mean 11.2 min ahead** (14.3 at whole-degree resolution) |
 | Real household fridge, micro:bit probe (first test, laptop) | probe settled from room temperature to 4 °C in 8 min; both 10 s door openings detected from the fridge lamp at the exact times |
 | Real household fridge, overnight | 8.4 h, 991 readings, every in-fridge reading 3–4 °C (micro:bit on-chip sensor, whole degrees, uncalibrated) |
@@ -68,7 +69,7 @@ A safety argument that does not depend on the AI being right — and numbers to 
 Determinism is not a speed claim; it is the guarantee that the safe path is always there, even while the AI is busy or dead.
 
 ## What's next
-The Raspberry Pi 5 build with real GPIO outputs, boot-time policy loading (the policy is pushed at runtime today) and SLM launching every role with its type, longer real-fridge runs, and a field trial with a pharmacy refrigerator.
+The Raspberry Pi 5 build with real GPIO outputs, the policy built into the Pi boot image (today the start script pushes it before SLM), longer real-fridge runs, and a field trial with a pharmacy refrigerator.
 
 ## Built and tested
 - **On a real refrigerator:** a micro:bit on the shelf streams temperature and detects every door opening from the fridge lamp (first run: the probe settled to 4 °C in 8 minutes, both 10-second openings caught at the exact times; overnight: 8.4 hours at 3–4 °C) — `microbit/data/`.

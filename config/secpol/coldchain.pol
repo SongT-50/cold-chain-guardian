@@ -8,10 +8,17 @@ type control_t;     # thermostat (proposes)
 type ai_t;          # forecaster / on-device LLM advisor (proposes)
 type operator_t;    # operator console (may clear alarms, still checked by the gate)
 type guest_t;       # any other typed process: no access to the gate
+type slm_t;         # System Launch and Monitor: starts each process with its type and uid
+
+# SLM: its own control path, and the right to start children with a type and a uid.
+allow_attach slm_t /dev/slm_ccg;
+allow slm_t self:ability { pathspace public_channel settypeid:gate_t,sensor_t,control_t,ai_t,operator_t spawn child_newapp spawn_setuid spawn_setgid setuid setgid signal priority wait session pgrp xprocess_query rlimit };
+allow slm_t gate_t:channel connect;     # waits for /dev/coldchain/actuator to appear
 
 # Only the gate may attach the actuator path.
 allow_attach gate_t /dev/coldchain/actuator;
-allow gate_t self:ability { pathspace priority public_channel };
+allow gate_t self:ability { pathspace priority public_channel setuid setgid };
+# (setuid/setgid: the gate drops root to its own uid once the path and channel exist)
 
 # Who may connect to the gate's channel.
 allow sensor_t   gate_t:channel connect;
@@ -26,3 +33,8 @@ allow ai_t       self:ability { setuid setgid };
 allow operator_t self:ability { setuid setgid };
 allow guest_t    self:ability { setuid setgid };
 # ai_t and guest_t may not attach any path; guest_t may not connect to the gate.
+# Python interpreters exec their own modules; the operator console serves HTTP.
+ability iofunc/exec;
+ability network/jailroot;
+allow ai_t       self:ability { nonroot iofunc/exec };
+allow operator_t self:ability { nonroot iofunc/exec network/jailroot };

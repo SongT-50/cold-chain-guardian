@@ -253,14 +253,15 @@ static int io_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb
 }
 
 int main(int argc, char **argv) {
-    int prio = 40; const char *logpath = "/tmp/coldchain_gate.csv"; int opt;
-    while ((opt = getopt(argc, argv, "p:c:l:s:o:r:")) != -1) {
+    int prio = 40; const char *logpath = "/tmp/coldchain_gate.csv"; int opt; int run_uid = -1;
+    while ((opt = getopt(argc, argv, "p:c:l:s:o:r:u:")) != -1) {
         if (opt == 'p') prio = atoi(optarg);
         else if (opt == 'c') min_cycle_s = atoi(optarg);
         else if (opt == 'l') logpath = optarg;
         else if (opt == 's') sensor_uid = (uid_t)atoi(optarg);
         else if (opt == 'o') operator_uid = (uid_t)atoi(optarg);
         else if (opt == 'r') rate_max = atoi(optarg);
+        else if (opt == 'u') run_uid = atoi(optarg);
     }
     logf = fopen(logpath, "a");
     struct sched_param sp = { .sched_priority = prio };
@@ -296,6 +297,16 @@ int main(int argc, char **argv) {
     timer_t tid; struct itimerspec its = { .it_value = {1, 0}, .it_interval = {1, 0} };
     if (timer_create(CLOCK_MONOTONIC, &ev, &tid) == -1 || timer_settime(tid, 0, &its, NULL) == -1)
         perror("watchdog timer");
+
+    /* Least privilege: root is needed only to attach the path, create the fixed-priority
+     * channel and set SCHED_FIFO. Once those exist, the gate drops to its own uid; clients
+     * are still identified by the kernel (ConnectClientInfo) and the path stays ours. */
+    if (run_uid >= 0) {
+        if (setgid((gid_t)run_uid) == -1 || setuid((uid_t)run_uid) == -1) { perror("gate: drop root"); return 1; }
+        char buf[48]; snprintf(buf, sizeof buf, "DROPPED_ROOT_UID_%d", run_uid);
+        logline(getpid(), "gate", "start", "INFO", buf);
+        fprintf(stderr, "gate: running as uid %d (root dropped after attach)\n", (int)getuid());
+    }
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {

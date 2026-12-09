@@ -1,0 +1,38 @@
+# tests/slm_secure_run.sh on QNX 8.0 (QEMU x86_64), fresh boot, 2026-12-09. Policy: build/coldchain_secpol.bin from config/secpol/coldchain.pol
+
+secpolpush: OK (boot step)
+gate: /dev/coldchain/actuator ready (SCHED_FIFO 40, min_cycle 9s, sensor uid 1003, operator uid 1500, log /tmp/coldchain_gate.csv)
+gate: running as uid 1010 (root dropped after attach)
+operator token: <redacted>  (also in /tmp/.ccg_operator_token_1500)
+--- processes started by SLM (pid name uid) ---
+  917536 tmp/ccg/gate                                                                           1010 
+  917538 tmp/ccg/sensor_sim                                                                     1003 
+  917539 tmp/ccg/control                                                                        1001 
+  917540 usr/bin/python3                                                                        1002 
+  917541 usr/bin/python3                                                                        1500 
+RESULT gate runs without root (uid 1010): YES
+--- an impostor tries to take the gate's path ---
+$ impostor as root, no type:
+   impostor: REFUSED resmgr_attach errno=13 (Permission denied)
+$ impostor as root, type ai_t:
+   impostor: REFUSED resmgr_attach errno=1 (Operation not permitted)
+state read by the operator: temp=4.06 door=0 comp=0 fan=1 alarm=0 accepted=1 rejected=0 forced=0
+[kill -9] control 917539, ai 917540
+slm: Component 'control' (pid 917539) terminated by uncaught signal 9
+slm: Component 'ai' (pid 917540) terminated by uncaught signal 9
+RESULT control restarted: YES (pid 1077283)
+RESULT ai restarted: YES (pid 1077284)
+  917541 usr/bin/python3                                                                        1500 
+ 1077284 usr/bin/python3                                                                        1002 
+--- gate log: proposals after the restart (src, cmd, verdict, rule) ---
+gate,start,INFO,DROPPED_ROOT_UID_1010
+control,COMP 0,ACCEPT,-
+control,COMP 1,ACCEPT,-
+control,COMP 0,REJECT,R3_SHORT_CYCLE
+control,COMP 0,ACCEPT,-
+control,COMP 1,ACCEPT,-
+dashboard (operator_t, uid 1500): alive, temp=5.07
+--- secpolmonitor (failures)
+      1 error: ./impostor of type default failed to attach to path /dev/coldchain/actuator: no rule
+      1 error: ./impostor type ai_t lacks ability PATHSPACE as root
+(secpolmonitor over the whole run: these 2 denials only - both the impostor; no legitimate process was denied)

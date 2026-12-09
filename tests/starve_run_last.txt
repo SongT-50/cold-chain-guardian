@@ -1,0 +1,21 @@
+# tests/starve_run.sh on QNX 8.0 (QEMU x86_64, 4 vCPUs), 2026-12-09. 'late beyond deadline' counts 2 ms sleeps that overslept by >1 ms (timer tick in this VM; same in every row, idle included). The starvation signal is 'wake-up lateness max' and 'run took'.
+gate: SCHED_FIFO 40; probe client: priority 38; deadline 1000 us; CPUs: 4
+--- idle
+probe: n=1500 deadline=1000us met=1499/1500 median=84.5us p99=175.6us max=1529.4us
+probe: wake-up lateness max=1977.7us, late beyond deadline=100/1500, run took 4.50s
+--- AI load: 4 busy threads at priority 9
+cpuhog: 4 threads for 7s, 4/4 at requested prio 9 (last rc 0), thread 0 runs at 9
+cpuhog: done, 219.5 M loop iterations per thread-second
+probe: n=1500 deadline=1000us met=1498/1500 median=41.1us p99=207.5us max=5927.0us
+probe: wake-up lateness max=1136.1us, late beyond deadline=160/1500, run took 4.51s
+--- AI load: 4 busy threads at priority 35 (just under the safety path)
+cpuhog: 4 threads for 7s, 4/4 at requested prio 35 (last rc 0), thread 0 runs at 35
+cpuhog: done, 214.2 M loop iterations per thread-second
+probe: n=1500 deadline=1000us met=1500/1500 median=43.0us p99=332.3us max=840.8us
+probe: wake-up lateness max=1336.8us, late beyond deadline=145/1500, run took 4.50s
+--- MISCONFIGURED AI: 4 busy threads at priority 45 (above the gate)
+cpuhog: 4 threads for 7s, 4/4 at requested prio 45 (last rc 0), thread 0 runs at 45
+cpuhog: done, 243.4 M loop iterations per thread-second
+probe: n=1500 deadline=1000us met=1498/1500 median=83.1us p99=148.9us max=5113.5us
+probe: wake-up lateness max=6999814.6us, late beyond deadline=76/1500, run took 11.51s
+DONE
