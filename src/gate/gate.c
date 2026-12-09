@@ -33,6 +33,7 @@
 #include <stdarg.h>
 #include <time.h>
 #include <unistd.h>
+#include "sha256.h"
 #include <pthread.h>
 #include <sched.h>
 #include <sys/iofunc.h>
@@ -76,12 +77,30 @@ static resmgr_io_funcs_t io_funcs;
 static iofunc_attr_t attr;
 
 
+/* Hash-chained decision log: every line ends with h = SHA-256(previous h + this line).
+ * Editing, inserting or deleting any earlier line breaks the chain from that line on
+ * (tests/verify_log.py). The chain continues across gate restarts. */
+static char chain[65] = "0000000000000000000000000000000000000000000000000000000000000000";
+
+static void chain_resume(const char *path) {
+    FILE *f = fopen(path, "r"); if (!f) return;
+    char ln[512];
+    while (fgets(ln, sizeof ln, f)) {
+        char *h = strstr(ln, ",h=");
+        if (h && strlen(h + 3) >= 64) { memcpy(chain, h + 3, 64); chain[64] = 0; }
+    }
+    fclose(f);
+}
+
 static void logline(pid_t pid, const char *src, const char *cmd, const char *verdict, const char *rule) {
     if (!logf) return;
     struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
-    fprintf(logf, "%ld.%03ld,%d,%s,%s,%s,%s,temp=%.2f,door=%d,comp=%d,fan=%d,alarm=%d\n",
-            (long)ts.tv_sec, ts.tv_nsec / 1000000, (int)pid, src, cmd, verdict, rule,
-            G.temp, G.door, G.comp, G.fan, G.alarm);
+    char ln[400];
+    snprintf(ln, sizeof ln, "%ld.%03ld,%d,%s,%s,%s,%s,temp=%.2f,door=%d,comp=%d,fan=%d,alarm=%d",
+             (long)ts.tv_sec, ts.tv_nsec / 1000000, (int)pid, src, cmd, verdict, rule,
+             G.temp, G.door, G.comp, G.fan, G.alarm);
+    sha256_t c; sha256_init(&c); sha256_update(&c, chain, 64); sha256_update(&c, ln, strlen(ln)); sha256_hex(&c, chain);
+    fprintf(logf, "%s,h=%s\n", ln, chain);
     fflush(logf);
 }
 
@@ -263,6 +282,7 @@ int main(int argc, char **argv) {
         else if (opt == 'r') rate_max = atoi(optarg);
         else if (opt == 'u') run_uid = atoi(optarg);
     }
+    chain_resume(logpath);
     logf = fopen(logpath, "a");
     struct sched_param sp = { .sched_priority = prio };
     if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != EOK)

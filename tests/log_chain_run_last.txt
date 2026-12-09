@@ -1,0 +1,11 @@
+# tests/log_chain_run.sh on QNX 8.0 (QEMU x86_64), 2026-12-09
+gate restarted
+log lines: 7, gate starts: 2
+--- last line
+1796783749.495,2625570,ai,ALARM 0,REJECT,R6_ONLY_OPERATOR_CLEARS,temp=8.03,door=0,comp=1,fan=1,alarm=1,h=af00956bd51beb326ec7e88ca9effc7d6a07d09b45e847e3bde8dc78c4c5419c
+--- verify (Python hashlib)
+OK - 7 lines, chain intact, head af00956bd51beb32…
+--- tamper demo
+original : OK - 7 lines, chain intact, head af00956bd51beb32…
+edited   : line 2 REJECT -> ACCEPT
+tampered : BROKEN - line 2: hash mismatch - this line or one before it was changed
