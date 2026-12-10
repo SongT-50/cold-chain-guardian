@@ -43,7 +43,7 @@
     <SLM:component name="actuator">
         <SLM:depend>gate</SLM:depend>
         <SLM:command>/usr/bin/python3</SLM:command>
-        <SLM:args>/tmp/ccg/actuator_gpio.py</SLM:args>
+        <SLM:args>/tmp/ccg/actuator_gpio.py --comp-active-low</SLM:args>
         <SLM:type>actuator_t</SLM:type>
         <SLM:stdout iomode="a">/tmp/ccg_actuator.out</SLM:stdout>
         <SLM:repair>restart</SLM:repair>
