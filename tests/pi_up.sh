@@ -18,6 +18,9 @@ SLM=/proc/boot/slm; [ -x $SLM ] || SLM=$(command -v slm); ok slm "${SLM:-MISSING
 ok secpolpush "$(command -v secpolpush || echo MISSING)"
 GPIO=no; [ -n "$PY" ] && $PY -c "import rpi_gpio" 2>/dev/null && GPIO=yes; ok "python rpi_gpio module" $GPIO
 ok "/dev/gpio" "$(ls -d /dev/gpio 2>/dev/null || echo MISSING)"
+# the quick-start image has no USB serial driver: devc-serusb comes from the SDP (copied by pi_deploy.sh).
+# It must start before the security policy is pushed: afterwards untyped root may not attach /dev paths.
+if [ "$SIM" != 1 ] && ! ls /dev/serusb* >/dev/null 2>&1 && [ -x $B/devc-serusb ]; then $B/devc-serusb & sleep 3; fi
 SERIAL=${SERIAL:-$(ls /dev/serusb* 2>/dev/null | head -1)}; ok "micro:bit serial" "${SERIAL:-none (is devc-serusb running? pidin | grep serusb)}"
 [ -z "$PY" ] || [ -z "$SLM" ] && { echo "cannot continue without python3 and slm"; exit 1; }
 [ -z "$SERIAL" ] && [ "$SIM" != 1 ] && { echo "no micro:bit serial device: plug it in, or run SIM=1"; exit 1; }
