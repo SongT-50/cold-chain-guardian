@@ -6,10 +6,10 @@ This process only reads that state and drives the pins; it accepts no commands.
 Runs as root under SLM; /dev/gpio must not be writable by the AI/control uids
 (checked at start - see check_gpio_permissions).
 
-Pins (BCM numbering, ELECFREAKS 3-pin modules S/V/G):
-  compressor  -> blue LED module   BCM17 (board pin 11)
-  fan         -> 130 motor module   BCM27 (board pin 13)
-  alarm       -> buzzer module      BCM22 (board pin 15)
+Pins (BCM numbering; see docs/wiring.md):
+  compressor  -> 5 V relay module   BCM17 (board pin 11)
+  fan         -> BCM27 (board pin 13), not wired in the kit
+  alarm       -> BCM22 (board pin 15), not wired in the kit (shown on the dashboard)
 If the gate cannot be read for 3 s, the pins go to the SAFE state: compressor ON, fan OFF, alarm ON.
 
 --comp-active-low: for a 5 V low-level-trigger relay module on the compressor pin (IN pulled up

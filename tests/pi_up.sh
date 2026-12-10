@@ -34,7 +34,12 @@ else ok sensor "micro:bit on $SERIAL"; fi
 if [ $GPIO = no ]; then   # drop the actuator component: nothing to drive
   awk '/<SLM:component name="actuator">/{skip=1} !skip{print} /<\/SLM:component>/{if(skip){skip=0}}' $X > $X.t && mv $X.t $X
   ok outputs "none (no rpi_gpio): dashboard only"
-else ok outputs "LED BCM17, motor BCM27, buzzer BCM22"; fi
+else ok outputs "relay BCM17 (active-low), motor BCM27, buzzer BCM22"; fi
+# the image leaves /dev/gpio writable by group gpio (qnxuser, user1-6). Our components do not carry that group
+# (ai_t as uid 1002 gets Permission denied on every node, checked 2026-12-11); this is one more layer.
+# The driver puts some nodes back to rw-rw---- when they are used, so the count below may not be 0.
+chmod 700 /dev/gpio 2>/dev/null; for f in /dev/gpio/*; do chmod 600 $f 2>/dev/null; done   # one by one: a single chmod with all names left some nodes unchanged
+ok "/dev/gpio" "$(ls -l /dev/gpio | awk 'NR>1 && $1 != "-rw-------"' | wc -l | tr -d ' ') pins writable by non-root"
 if [ "$POLICY" = 0 ]; then
   edit '/<SLM:type>/d'; ok "security policy" "OFF (POLICY=0)"; RUN=""
 else

@@ -9,7 +9,7 @@ U=${PI_USER:-qnxuser}; W=${PI_PASS:-qnxuser}
 R=$(cd "$(dirname "$0")/.." && pwd)
 O="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10"
 SSH="sshpass -p $W ssh $O $U@$PI"
-$SSH "echo $W | sudo -S sh -c 'mkdir -p /tmp/ccg; chmod 777 /tmp/ccg'" 2>/dev/null
+$SSH "echo $W | sudo -S sh -c 'mkdir -p /tmp/ccg; chmod 777 /tmp/ccg; [ -f /tmp/ccg/pi_up.sh ] && STOP=1 sh /tmp/ccg/pi_up.sh'" 2>/dev/null || true   # running binaries cannot be overwritten
 sshpass -p $W scp $O $R/build/aarch64le/* $R/build/coldchain_secpol.bin $R/config/pi/cold_chain_slm_pi.xml \
   $R/src/ai/predictor.py $R/src/ai/llm_advisor.py $R/src/actuator/actuator_gpio.py $R/src/dashboard/* \
   $R/tests/pi_up.sh $R/tests/starve_run.sh $R/tests/slm_secure_run.sh $U@$PI:/tmp/ccg/
