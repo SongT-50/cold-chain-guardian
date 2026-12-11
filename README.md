@@ -5,7 +5,7 @@
 **What is different here:**
 1. **The model server itself is locked out by the kernel.** `llama-server` runs under its own security type, `llm_t`, which has no right even to connect to the gate: its write is refused with "Operation not permitted". Only the advisor process may propose, and every proposal is checked against the fridge's real state.
 2. **A root impostor cannot replace the gate.** Without a policy, a root impostor attaches the gate's path and accepts "compressor off" — we show it. With our QNX security policy it is refused as root.
-3. **On real hardware, in a real fridge.** Every scene in the video runs on a Raspberry Pi 5 with QNX 8.0; the fridge scenes use a micro:bit probe in a household refrigerator, and the model-server restart test used the simulated sensor. The logs behind each scene are in the repository.
+3. **On real hardware, in a real fridge.** The fridge, injection, freeze-protection, model-server and impostor scenes in the video run on a Raspberry Pi 5 with QNX 8.0 (the fridge scenes with a micro:bit probe in a household refrigerator; the model-server restart test with the simulated sensor); the forecaster chart is an offline run of our thermal model. The logs and dashboard frames behind each scene are in `tests/pi_live_2026-12-11/` and `tests/*_last.txt`.
 
 **What is real and what stands in:** one 5 V relay stands in for the compressor; it is never wired to mains or to the fridge, which is only measured. Fan and alarm are shown on the dashboard. The probe is the micro:bit's uncalibrated on-chip sensor (whole degrees).
 

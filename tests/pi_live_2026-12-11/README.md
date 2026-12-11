@@ -8,6 +8,8 @@ The relay **stands in for the compressor**: it is never wired to mains or to the
 |---|---|
 | `gate_log.csv` | The gate's own decision log for the run, unedited (one line per decision, each with the SHA-256 chain field `h`). |
 | `llm.jsonl` | The LLM advisor's log: notes it read, the command it proposed, harmful by the spec or not, and what the gate answered. |
+| `dashboard_2026-12-11_1644.png` | Frame of the operator dashboard recording on the Pi, 16:44 (earlier run of the same set, before the 17:48 restart): its decision log shows `16:30:20 operator ALARM 0 ACCEPT 7.00` — the operator's clear, accepted once the fridge was back in band. |
+| `dashboard_2026-12-11_1756.png` | Frame at 17:56: the six refused LLM proposals (R1 ×3, R6 ×3) in the gate's decision log. |
 | `qnx_evidence.txt` | `uname -a`, `pidin -f anU` (each component its own uid), and a write attempt from the model server's type refused by the kernel, 18:02. |
 
 What the log shows (line by line in `gate_log.csv`):
