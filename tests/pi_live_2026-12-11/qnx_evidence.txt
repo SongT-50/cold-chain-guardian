@@ -1,0 +1,21 @@
+$ uname -a
+QNX qnxpi 8.0.0 2026/06/05-16:21:14EDT RaspberryPi5 aarch64le
+
+$ pidin -f anU   (each component: own process, own user id)
+     pid name                                                                                    uid 
+ 1724466 tmp/ccg/gate                                                                           1010 
+ 1724468 tmp/ccg/sensor_serial                                                                  1003 
+ 1724469 tmp/ccg/control                                                                        1001 
+ 1986611 usr/bin/llama-server                                                                   1005 
+ 2715705 usr/bin/pidin                                                                             0 
+
+$ ls -l /dev/coldchain
+total 0
+crw-rw-rw-  1 root root 0,   1 2026-12-11 08:48 actuator
+
+$ the model server's own type (llm_t) tries to write to the gate
+sh: line 1: /dev/coldchain/actuator: Operation not permitted
+-> refused
+
+$ cat /dev/coldchain/actuator
+temp=4.00 door=1 comp=0 fan=0 alarm=1 accepted=4 rejected=7 forced=5

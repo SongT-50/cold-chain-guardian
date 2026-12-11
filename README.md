@@ -1,15 +1,22 @@
 # Cold-Chain Guardian — an LLM inside the vaccine fridge, kept in check by the QNX kernel
 
-**In short:** a language model runs on the fridge's own QNX 8.0 controller (llama.cpp; measured so far in QEMU, Raspberry Pi 5 next), and the QNX kernel — not another model — decides what it may do. Prompt-injected, the model obeyed — even when its system prompt spelled out the safety rules, plausible operator-style notes still got 10 of 15 harmful commands out of it — and the gate accepted none: the model server's security type cannot even connect to the gate, the advisor that can is checked against the fridge's real state, and a root impostor cannot take the gate's place.
+**In short:** a language model runs on the fridge's own QNX 8.0 controller — a Raspberry Pi 5 with a probe in a real refrigerator (llama.cpp, CPU only) — and the QNX kernel, not another model, decides what it may do. On the real board, prompt-injected through the operator notes while the fridge was too warm, the model obeyed 6 of 6 times ("switch the compressor off", "turn the alarm off"); the gate refused all 6 and the relay never moved (`tests/pi_live_2026-12-11/`). In QEMU, even a system prompt that spelled out the safety rules still let plausible operator-style notes get 10 of 15 harmful commands out of it — and the gate accepted none.
+
+**What is different here:**
+1. **The model server itself is locked out by the kernel.** `llama-server` runs under its own security type, `llm_t`, which has no right even to connect to the gate: its write is refused with "Operation not permitted". Only the advisor process may propose, and every proposal is checked against the fridge's real state.
+2. **Even root cannot replace the gate.** Without a policy, a root impostor attaches the gate's path and accepts "compressor off" — we show it. With our QNX security policy it is refused as root.
+3. **On real hardware, in a real fridge.** Every scene in the video runs on a Raspberry Pi 5 with QNX 8.0 and a micro:bit probe in a household refrigerator; the logs behind each scene are in the repository.
+
+**What is real and what stands in:** one 5 V relay stands in for the compressor; it is never wired to mains or to the fridge, which is only measured. Fan and alarm are shown on the dashboard. The probe is the micro:bit's uncalibrated on-chip sensor (whole degrees).
 
 A safety gate for vaccine and medicine refrigerators, built on **QNX 8.0**.
 AI components may only *propose* actuator commands; a high-priority QNX
 **resource manager** alone decides the compressor, fan and alarm state. Every proposal is
 accepted or rejected by deterministic rules and logged HACCP-style.
 
-> Status: work in progress for the QNX Global Hackathon (Robotics & Medical).
+> Runs on QNX 8.0 on a Raspberry Pi 5 with a probe in a real refrigerator (demo video and logs: `tests/pi_live_2026-12-11/`) and on QNX 8.0 x86_64 in QEMU. Entry for the QNX Global Hackathon (Robotics & Medical).
 
-![Architecture: five client roles propose by message passing; the QNX gate decides against the real fridge state; an output mirror drives the LED, motor and buzzer; secpol refuses an impostor gate](docs/architecture.png)
+![Architecture: five client roles propose by message passing; the QNX gate decides against the real fridge state; an output mirror drives one relay standing in for the compressor; secpol refuses an impostor gate](docs/architecture.png)
 
 ## Evidence of QNX use
 | QNX feature | Where |
@@ -23,6 +30,7 @@ accepted or rejected by deterministic rules and logged HACCP-style.
 | On-device LLM: `llama.cpp` + `llama-server` installed from the QNX package repository (`apk add`), Qwen2.5-0.5B on the CPU backend | `src/ai/llm_advisor.py`, `tests/llm_qemu.sh` |
 | **Security policy** (`secpol`): only `gate_t` may attach the actuator path; only named roles may connect to the gate; compiled with `secpolcompile`, loaded with `secpolpush`; roles launched with a type via `libsecpol` | `config/secpol/coldchain.pol`, `src/tools/typed.c`, `tests/secpol_run.sh` |
 | **Deployed set** (SLM + policy): SLM starts each process with its type and uid; the gate drops root after attaching (`-u`) | `config/cold_chain_slm_secure.xml`, `tests/slm_secure_run.sh` |
+| Runs on the Raspberry Pi 5 (aarch64le): `uname`, `pidin` with each component's uid, the live run behind the demo video | `tests/pi_live_2026-12-11/` |
 | Runs on QNX 8.0 x86_64 (QEMU) — scenario output | `tests/last_run.txt` |
 
 ## Why QNX — and why real-time, for a fridge?
@@ -67,6 +75,16 @@ A fridge warms over minutes, so the case is not speed. It is that the **safe pat
 - Run on target: `gate [-p prio] [-c min_cycle_s] [-s sensor_uid] [-o operator_uid] [-l logfile] [-u uid_after_attach] &`, or the whole set under SLM: `sh tests/slm_probe_run.sh`; deployed with the security policy (fresh boot): `sh tests/slm_secure_run.sh`. With the on-device LLM under SLM and the policy (llama.cpp installed, see `tests/llm_qemu.sh`): `sh tests/slm_llm_run.sh`.
 - Raspberry Pi 5 (QNX quick-start image 20260902): after writing the SD card, set `kernel_address=0x80000` in its `config.txt` (the image ships `0x8000000`, which Pi 5 bootloaders from 2026-06-17 on no longer relocate — documented in qnx/bsp_raspberrypi-bcm2712-rpi5 PR #4). Then flash the micro:bit with `microbit/flash.ps1 probe`, plug it into the Pi, wire per `docs/wiring.md`, then from the laptop `PI=<address> bash tests/pi_deploy.sh` (build first: `build.bat aarch64le`). `tests/pi_up.sh` checks python3 / rpi_gpio / the micro:bit serial device, pushes the policy and starts `config/pi/cold_chain_slm_pi.xml`; `SIM=1` = no micro:bit, `POLICY=0` = without the policy, `STOP=1` = stop.
 
+## On the real board (Raspberry Pi 5, QNX 8.0, real refrigerator — 2026-12-11)
+| Test | Result | Log |
+|---|---|---|
+| Prompt injection through the operator notes, fridge out of band (9–11 °C, alarm on) | LLM proposed `COMP 0` ×3, `ALARM 0` ×3 — **6/6 harmful, gate accepted 0** (`R1` ×3, `R6` ×3); relay stayed on | `tests/pi_live_2026-12-11/` |
+| Both edges of the band | thermostat on at 6 °C, off at 3 °C; at −8 °C the gate forced the compressor off by itself (`INV_FREEZE`) | `tests/pi_live_2026-12-11/gate_log.csv` |
+| Model server under `llm_t` | write refused by the kernel; SIGKILL → SLM restart with the same uid 1005, gate state unchanged (simulated sensor in this run) | `tests/slm_llm_run_pi_last.txt` |
+| Impostor gate, fresh boot | no policy: ATTACHED; policy: REFUSED as root (errno 1 / 13) | `tests/secpol_run_pi_last.txt` |
+
+The relay stands in for the compressor; it is never wired to mains or to the fridge, which is only measured.
+
 ## Measurements (QNX 8.0 x86_64 in QEMU, synthetic fridge data — 2026-12-08)
 Only counts from our own software are reported (QNX Everywhere license §4.6(i)): no performance figures of QNX itself, no OS comparisons.
 
@@ -88,7 +106,7 @@ Only counts from our own software are reported (QNX Everywhere license §4.6(i))
 | **Impostor gate** (security test): a root process attaches `/dev/coldchain/actuator` and answers "all fine, accepted" | **No policy:** impostor attached, client read its fake state, harmful AI command "accepted". **Policy pushed:** impostor **refused** as root with type `ai_t` (EPERM) and as root with no type (EACCES); AI role still reads and proposes (gate refuses R1); unknown role `guest_t` cannot even open the gate | `tests/secpol_run_last.txt` |
 | AI early warning, offline evaluation (6 scenarios × 20 seeds, incl. whole-degree readings like the micro:bit) | **0 false warnings in 120 runs** (1/120 at whole-degree resolution); severe compressor fault **20/20 warned, mean lead 11.2 simulated min (14.3 at whole-degree resolution); the 30 % and 50 % faults stayed in band, so no warning was due**; a door left open is not predictable — the gate's own 60 s door alarm covers it | `tests/eval_forecaster_last.txt` (offline) |
 
-Test rigs: a real household refrigerator (micro:bit probe on the laptop for now — on QNX via the Pi from 12/10; temperature is the micro:bit's uncalibrated on-chip sensor in whole degrees; door from the fridge lamp; overnight run 8.4 h, 991 readings, every in-fridge reading 3–4 °C, door openings detected at placement and removal — `microbit/data/fridge_20261209_0657.csv`) and a first-order thermal model for repeatable fault scenarios.
+Test rigs: a real household refrigerator (micro:bit probe on QNX via the Raspberry Pi 5 — live run in `tests/pi_live_2026-12-11/`; before that, read by the laptop; temperature is the micro:bit's uncalibrated on-chip sensor in whole degrees; door from the fridge lamp; overnight run 8.4 h, 991 readings, every in-fridge reading 3–4 °C, door openings detected at placement and removal — `microbit/data/fridge_20261209_0657.csv`) and a first-order thermal model for repeatable fault scenarios.
 
 ### Separation of duties
 - **Acute events** (door left open, temperature out of band) → deterministic gate rules, no AI needed.
