@@ -14,5 +14,5 @@ sshpass -p $W scp $O $R/build/aarch64le/* $R/build/coldchain_secpol.bin $R/confi
   $R/src/ai/predictor.py $R/src/ai/llm_advisor.py $R/src/actuator/actuator_gpio.py $R/src/dashboard/* \
   $R/tests/pi_up.sh $R/tests/starve_run.sh $R/tests/slm_secure_run.sh $U@$PI:/tmp/ccg/
 SDP_SERUSB=${SDP_SERUSB:-/mnt/c/Users/samsung/qnx800/target/qnx/aarch64le/sbin/devc-serusb}   # USB serial driver (not in the image)
-[ -f "$SDP_SERUSB" ] && sshpass -p $W scp $O "$SDP_SERUSB" $U@$PI:/tmp/ccg/
+[ -f "$SDP_SERUSB" ] && { sshpass -p $W scp $O "$SDP_SERUSB" $U@$PI:/tmp/ccg/ 2>/dev/null || echo "devc-serusb already on the Pi (in use), kept"; }
 $SSH "chmod +x /tmp/ccg/*; echo $W | sudo -S env SIM=$SIM POLICY=$POLICY STOP=$STOP SERIAL=$SERIAL sh /tmp/ccg/pi_up.sh" 2>&1 | grep -v '^Password'
